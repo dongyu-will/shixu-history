@@ -1,0 +1,53 @@
+# timeline/src/heroes
+
+## Overview
+Bespoke SVG hero scene components and Web Animations API (WAAPI) motion choreography builders for milestone historical events across the timeline. The package exports three hero scene registries (`EARLY_HEROES`, `TURNING_HEROES`, and `PRC_HEROES`) consumed by `StoryLayer`, pairing pure SVG `<g>` `Graphic` renderers with beat-synchronized `animate` functions covering key modern Chinese history and PRC milestones.
+
+## Interface
+- `EARLY_HEROES` `[EarlyHeroes.jsx:EARLY_HEROES]`: Named export object mapping hero IDs to `{ Graphic, animate }` pairs:
+  - `'e-1'` (鸦片战争, 1840): `{ Graphic: OpiumGraphic, animate: animateOpium }` `[EarlyHeroes.jsx:OpiumGraphic]`, `[EarlyHeroes.jsx:animateOpium]`
+  - `'e-20'` (五四运动, 1919): `{ Graphic: MayFourthGraphic, animate: animateMayFourth }` `[EarlyHeroes.jsx:MayFourthGraphic]`, `[EarlyHeroes.jsx:animateMayFourth]`
+  - `'e-21'` (中共一大, 1921): `{ Graphic: CongressGraphic, animate: animateCongress }` `[EarlyHeroes.jsx:CongressGraphic]`, `[EarlyHeroes.jsx:animateCongress]`
+- `TURNING_HEROES` `[TurningHeroes.jsx:TURNING_HEROES]`: Named export object mapping hero IDs to `{ Graphic, animate }` pairs:
+  - `'e-36'` (遵义会议): `{ Graphic: ZunyiGraphic, animate: animateZunyi }` `[TurningHeroes.jsx:ZunyiGraphic]`, `[TurningHeroes.jsx:animateZunyi]`
+  - `'e-38'` (红军长征胜利会师): `{ Graphic: RendezvousHeroGraphic, animate: animateRendezvousHero }` `[TurningHeroes.jsx:RendezvousHeroGraphic]`, `[TurningHeroes.jsx:animateRendezvousHero]`
+  - `'e-47'` (新中国成立): `{ Graphic: FoundingGraphic, animate: animateFounding }` `[TurningHeroes.jsx:FoundingGraphic]`, `[TurningHeroes.jsx:animateFounding]`
+- `PRC_HEROES` `[PrcHeroes.jsx:PRC_HEROES]`: Named export object mapping 6 PRC milestone IDs to `{ Graphic, animate }` pairs:
+  - `'prc-e-1'` (抗美援朝): `{ Graphic: KmyzGraphic, animate: animateKmyz }` `[PrcHeroes.jsx:KmyzGraphic]`, `[PrcHeroes.jsx:animateKmyz]`
+  - `'prc-e-5'` (1956 社会主义制度确立): `{ Graphic: System1956Graphic, animate: animateSystem1956 }` `[PrcHeroes.jsx:System1956Graphic]`, `[PrcHeroes.jsx:animateSystem1956]`
+  - `'prc-e-6'` (社会主义工业化与“两弹一星”): `{ Graphic: IndustryGraphic, animate: animateIndustry }` `[PrcHeroes.jsx:IndustryGraphic]`, `[PrcHeroes.jsx:animateIndustry]`
+  - `'prc-m-6'` (1978 十一届三中全会): `{ Graphic: Turn1978Graphic, animate: animateTurn1978 }` `[PrcHeroes.jsx:Turn1978Graphic]`, `[PrcHeroes.jsx:animateTurn1978]`
+  - `'prc-e-9'` (经济特区与梯度对外开放): `{ Graphic: OpeningGraphic, animate: animateOpening }` `[PrcHeroes.jsx:OpeningGraphic]`, `[PrcHeroes.jsx:animateOpening]`
+  - `'prc-m-19'` (中共二十大与中国式现代化): `{ Graphic: Modern20Graphic, animate: animateModern20 }` `[PrcHeroes.jsx:Modern20Graphic]`, `[PrcHeroes.jsx:animateModern20]`
+- **Graphic Component Contracts**:
+  - `OpiumGraphic({ projection, phase })`, `MayFourthGraphic({ projection, phase })`, `CongressGraphic({ projection, phase, prefix })` `[EarlyHeroes.jsx:OpiumGraphic]`, `[EarlyHeroes.jsx:MayFourthGraphic]`, `[EarlyHeroes.jsx:CongressGraphic]`
+  - `ZunyiGraphic({ story, phase })`, `RendezvousHeroGraphic({ story, projection, phase })`, `FoundingGraphic({ story, phase })` `[TurningHeroes.jsx:ZunyiGraphic]`, `[TurningHeroes.jsx:RendezvousHeroGraphic]`, `[TurningHeroes.jsx:FoundingGraphic]`
+  - `KmyzGraphic({ projection })`, `System1956Graphic()`, `IndustryGraphic({ projection })`, `Turn1978Graphic()`, `OpeningGraphic({ projection })`, `Modern20Graphic()` `[PrcHeroes.jsx:KmyzGraphic]`, `[PrcHeroes.jsx:System1956Graphic]`, `[PrcHeroes.jsx:IndustryGraphic]`, `[PrcHeroes.jsx:Turn1978Graphic]`, `[PrcHeroes.jsx:OpeningGraphic]`, `[PrcHeroes.jsx:Modern20Graphic]`
+- **Animator Function Contracts**:
+  - `(story, _projection, helpers)` returning `void`: `animateOpium`, `animateMayFourth`, `animateCongress` `[EarlyHeroes.jsx:animateOpium]`, `[EarlyHeroes.jsx:animateMayFourth]`, `[EarlyHeroes.jsx:animateCongress]`; `animateZunyi`, `animateRendezvousHero`, `animateFounding` `[TurningHeroes.jsx:animateZunyi]`, `[TurningHeroes.jsx:animateRendezvousHero]`, `[TurningHeroes.jsx:animateFounding]`; `animateKmyz`, `animateSystem1956`, `animateIndustry`, `animateTurn1978`, `animateOpening`, `animateModern20` `[PrcHeroes.jsx:animateKmyz]`, `[PrcHeroes.jsx:animateSystem1956]`, `[PrcHeroes.jsx:animateIndustry]`, `[PrcHeroes.jsx:animateTurn1978]`, `[PrcHeroes.jsx:animateOpening]`, `[PrcHeroes.jsx:animateModern20]`
+- **Shared Dependencies**: Consumes `PROCESS_PLACES` (`../storyboards/places.js`), `PRC_PLACES` (`../storyboards/prc-places.js`), `HeroEmblem` (`../HeroEmblems.jsx`), symbol primitives and math helpers (`ArrivalRipple`, `ArrivalTip`, `CometHead`, `Formation`, `NodeMedallion`, `RejectSeal`, `SealStamp`, `clamp`, `curveData`, `polarPoint` from `../StorySymbols.jsx`), and `@phosphor-icons/react` icons `[EarlyHeroes.jsx:import@L1-L14]`, `[TurningHeroes.jsx:import@L1-L22]`, `[PrcHeroes.jsx:import@L1-L12]`.
+
+## Invariants
+- **SVG Host & External Styling**: All `Graphic` components return a root SVG `<g>` element (never standalone `<svg>`), import no Remotion APIs, and require parent `<svg>` defs/styles providing `#map-glow-force`, CSS variables (`--ui-bg`, `--story-force`, `--story-organization`, `--story-plan`, `--motion-seal`, `--motion-sector-2`, `--hero-gold`, `--hero-boat-hull`), and animation/scene classes (`hero-scene`, `process-*`, `amb-*`, `diagram-note`) `[EarlyHeroes.jsx:OpiumGraphic]`, `[TurningHeroes.jsx:ZunyiGraphic]`, `[PrcHeroes.jsx:KmyzGraphic]`.
+- **SVG/WAAPI Motion-ID & Route Parity**: Every `data-motion` target (and `ArrivalTip` `id`) scheduled by an `animate*` function must match a rendered element in its paired `Graphic`, and every `travel(moverId, routeId, ...)` call requires a matching `<path data-route={routeId}>` element `[EarlyHeroes.jsx:OpiumGraphic]`, `[TurningHeroes.jsx:ZunyiGraphic]`, `[PrcHeroes.jsx:KmyzGraphic]`.
+- **Nested Transform Isolation**: Elements combining static placement or separate transform channels isolate them on nested `<g>` elements so WAAPI transforms do not clobber positioning or independent axes: `h1-naval-unit-${i}` vs `h1-naval-unit-${i}-heading` `[EarlyHeroes.jsx:OpiumGraphic]`, `z-crisis-pos` vs `z-crisis-body` `[TurningHeroes.jsx:ZunyiGraphic]`, and `PositionedSeal` / `PositionedReject` / `PositionedRipple` outer `translate(x,y)` wrappers `[PrcHeroes.jsx:PositionedSeal]`, `[PrcHeroes.jsx:PositionedReject]`, `[PrcHeroes.jsx:PositionedRipple]`.
+- **Animation Helper & Timing Contract**:
+  - `EarlyHeroes` and `TurningHeroes` animators default `const end = story?.duration || 21`, schedule keyframes across 3 beats (`0–7s`, `7–14s`, `14–21s`), pass `end + 1` as hold end times to `pop`, and require `{ show, pop, stamp, ripple, travel, trace }` (plus `add` with `DOC_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'` and `IMPACT_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'` in `animateOpium`, `animateMayFourth`, `animateCongress`, and `animateZunyi`) `[EarlyHeroes.jsx:DOC_EASE]`, `[EarlyHeroes.jsx:animateOpium]`, `[TurningHeroes.jsx:DOC_EASE]`, `[TurningHeroes.jsx:IMPACT_EASE]`, `[TurningHeroes.jsx:animateZunyi]`, `[TurningHeroes.jsx:animateFounding]`.
+  - `PrcHeroes` animators read `story.beats[0..3]?.at` with fallbacks `0, 7, 14, 21`, ignore `_projection`, and require `h` to provide `pop`, `trace`, `show`, `travel`, `ripple`, and `stamp` `[PrcHeroes.jsx:animateKmyz]`, `[PrcHeroes.jsx:animateTurn1978]`, `[PrcHeroes.jsx:animateModern20]`.
+- **Projection Validation & Coordinate Clamping**:
+  - `projectPlace` in `EarlyHeroes.jsx` and `buildRendezvousGeometry` in `TurningHeroes.jsx` require `typeof projection === 'function'`, a valid `PROCESS_PLACES[name]` lookup, and a finite 2-element array return before accepting projected coordinates, otherwise falling back to fixed stage coordinates `[EarlyHeroes.jsx:projectPlace]`, `[TurningHeroes.jsx:buildRendezvousGeometry]`.
+  - `projectPlace` in `PrcHeroes.jsx` validates `PRC_PLACES[name]` and clamps output to `x` in `[640, 1265]` and `y` in `[148, 536]` `[PrcHeroes.jsx:projectPlace]`.
+  - Layout-specific separation and clearance rules prevent label/seal collisions: `congressLayout` separates Shanghai/Jiaxing when distance `< 220` and clamps `jxLabel.x <= sealX - 246` `[EarlyHeroes.jsx:congressLayout]`; `kmyzGeometry` clamps Beijing/Dandong/frontier ranges `[PrcHeroes.jsx:kmyzGeometry]`; `openGeometry` separates Shenzhen/Zhuhai when `< 38` px `[PrcHeroes.jsx:openGeometry]`; `RendezvousHeroGraphic` flips labels near edges (`huining.x < 650`, `jiangtaibao.x > 1240`) and clears the bottom subtitle above `y = 595` `[TurningHeroes.jsx:RendezvousHeroGraphic]`.
+- **Geometry & Dash Synchronization**:
+  - `STEALTH_DASH_COUNT = 16` synchronizes the 16 rendered dashes (`h21-dash-0..15`) with the 16 `show` calls in `animateCongress` `[EarlyHeroes.jsx:STEALTH_DASH_COUNT]`, `[EarlyHeroes.jsx:congressLayout]`, `[EarlyHeroes.jsx:animateCongress]`.
+  - Sunburst rays in `congressLayout`, `FOUNDING_GEOM`, and `modern20Geometry` offset 12 rays by `15` degrees (`i * 30 + 15 - 90`) to avoid horizontal/vertical rays `[EarlyHeroes.jsx:congressLayout]`, `[TurningHeroes.jsx:FOUNDING_GEOM]`, `[PrcHeroes.jsx:modern20Geometry]`.
+  - `CongressGraphic` scopes `<radialGradient id={`${prefix || 'e-21'}-starlight-glow`}>` via `prefix` to avoid SVG ID collisions `[EarlyHeroes.jsx:CongressGraphic]`.
+  - `quadSubSegment(p0, pc, p1, t0, t1)` formats quadratic Bezier sub-segments via de Casteljau evaluation to `.toFixed(1)` `[EarlyHeroes.jsx:quadSubSegment]`.
+- **Phase & Story Metadata Semantics**: `EarlyHeroes` and `TurningHeroes` graphics toggle `.is-reached`, `.is-current`, and `NodeMedallion` `active` props from `phase`, and `ZunyiGraphic` / `FoundingGraphic` fall back to default `story?.relation` and `story?.anchor` strings `[EarlyHeroes.jsx:OpiumGraphic]`, `[TurningHeroes.jsx:ZunyiGraphic]`, `[TurningHeroes.jsx:FoundingGraphic]`.
+
+## Side Effects
+- **None** at module load or inside `Graphic` renderers (`EarlyHeroes.jsx`, `TurningHeroes.jsx`, `PrcHeroes.jsx` perform no DOM mutations, network I/O, storage access, timers, or global state writes) `[EarlyHeroes.jsx:EARLY_HEROES]`, `[TurningHeroes.jsx:TURNING_HEROES]`, `[PrcHeroes.jsx:PRC_HEROES]`.
+- **Injected Timeline Registration Only**: Calling an `animate*` function mutates/registers animation tracks exclusively through the methods on the caller-supplied `helpers` / `h` object (`add`, `show`, `pop`, `stamp`, `ripple`, `travel`, `trace`) `[EarlyHeroes.jsx:animateOpium]`, `[TurningHeroes.jsx:animateZunyi]`, `[PrcHeroes.jsx:animateKmyz]`.
+
+## Verification
+- Run: `cd timeline && node --test tests/stage2-hero-foley.test.mjs tests/prc-volume.test.mjs`

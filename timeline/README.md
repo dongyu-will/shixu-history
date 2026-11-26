@@ -78,3 +78,46 @@ npm run test:narration
 ```
 
 两处短句采用完整上下文生成后按语音边界切分，`scripts/apply-context-voice-repairs.py` 保留原始上下文和切分证据。检查清单绑定原稿、原始片段和暂存音轨的哈希；未解决的语音疑点会阻止本地切换。自动识别仅用于排查漏读、重复和错读，不代表真人逐句听审或音色相似度验证。`npm run audio:timeline:system` 保留 macOS Tingting 备用生成方式。
+
+---
+
+## Overview
+
+The `timeline` package is the main application workspace for **Shixu History** (`package.json:name` `"timeline"`, `"type": "module"`). It houses the Vite build configurations for both the full web app (`vite.config.mjs`) and the Xiaohongshu MiniTool bundle (`vite.minitool.config.mjs`), the HTML entry shell (`index.html`), the React + D3 + WAAPI frontend (`./src/README.md`), static public bootstrap/assets (`./public/README.md`), offline data/audio/packaging scripts (`./scripts/README.md`), the Sites SPA fallback worker (`./worker/README.md`), and Linux self-hosting deployment templates (`./deploy/README.md`), alongside automated test suites under `tests/` (no contract `README.md`).
+
+## Interface
+
+### Root Build & Entry Symbols
+- `[vite.config.mjs:default]`: Vite web app configuration (`base: './'`, `esbuild.drop: ['debugger']`, `build.outDir: 'dist/client'`, `target: 'es2020'`, `minify: 'esbuild'`, `cssMinify: 'esbuild'`, `cssCodeSplit: true`, `sourcemap: false`, `optimizeDeps.include: ['react', 'react-dom/client']`, `server: { host: '0.0.0.0', allowedHosts: ['terminal.local'], warmup: { clientFiles: ['./src/main.jsx'] } }`, `plugins: [react()]`).
+- `[vite.config.mjs:manualChunks]`: Rollup manual chunk splitter `manualChunks(id)` returning `'vendor-react'`, `'vendor-d3'`, `'vendor-icons'`, `'scenes-heroes'`, `'scenes-graphics'`, `'storyboards-modern'`, or `undefined`.
+- `[vite.minitool.config.mjs:default]`: Isolated Vite library configuration for the MiniTool bundle (`configFile: false`, `base: './'`, `publicDir: false`, `define: { 'process.env.NODE_ENV': '"production"' }`, `plugins: [react()]`, `resolve.alias` mapping `/^\.\/platform\.js$/` to `'./src/minitool/platform.js'`, `build.outDir: 'dist/minitool'`, `target: ['es2017', 'chrome61']`, `cssTarget: 'chrome61'`, `sourcemap: false`, `lib` IIFE global `'Shixu'` outputting `app.js` and `style`).
+- `[vite.minitool.config.mjs:localPath]`: Path resolver helper `localPath(path)` via `fileURLToPath(new URL(path, import.meta.url))`.
+- `[index.html:#root]`: HTML5 document (`lang="zh-CN"`) providing `<div id="root"></div>`, `<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />`, `<meta name="theme-color" content="#ffffff" />`, `<link rel="icon" type="image/svg+xml" href="/src/assets/shixu-compass.svg?no-inline" />`, synchronous `<script src="/theme-init.js"></script>`, and module entry `<script type="module" src="/src/main.jsx"></script>`.
+- `[package.json:scripts]`: Exposes `dev`, `build`, `build:minitool`, `build:pages`, `preview`, `audio:timeline`, `audio:timeline:system`, `audio:publish`, `audio:prc`, `audio:prc:publish`, `audio:road`, `audio:road:publish`, `test`, `test:sites`, `test:narration`, `test:lesson`, `test:storyboards`, `test:motion`, `test:site-path`, `test:theme`, `test:road`, and `test:deploy`.
+
+### Child Subsystems
+- [src](./src/README.md) — React UI, D3 map, WAAPI/SVG/Canvas storyboards, 90s causal lesson, SRS exam practice, hero scenes, and MiniTool frontend package.
+- [public](./public/README.md) — Synchronous pre-render theme initializer (`theme-init.js`) and static `audio/` + `data/` asset directories.
+- [scripts](./scripts/README.md) — Offline PDF data extraction, exam curation, GPT-SoVITS/system TTS rendering, Whisper/FunASR audio audits, and build/release packagers.
+- [worker](./worker/README.md) — Sites static-asset and SPA HTML 404 fallback worker (`default.fetch`).
+- [deploy](./deploy/README.md) — Linux self-hosting atomic release installer (`install.py`), static/S3-redirect HTTP server (`server.py`), Nginx TLS config, and systemd unit.
+
+## Invariants
+
+- `[vite.config.mjs:manualChunks]`: Normalizes Windows/POSIX path separators (`id.replace(/\\/g, '/')`) before matching chunk prefixes so bundle splits remain identical across platforms.
+- `[vite.config.mjs:build.sourcemap]` & `[vite.config.mjs:esbuild.drop]`: Production client builds disable sourcemaps (`sourcemap: false`) and drop `debugger` statements while preserving relative subpath resolution (`base: './'`).
+- `[vite.minitool.config.mjs:configFile]` & `[vite.minitool.config.mjs:resolve.alias]`: Keeps the MiniTool build completely isolated from `vite.config.mjs` and `public/` (`publicDir: false`) while aliasing exact `./platform.js` imports to `./src/minitool/platform.js` and targeting `['es2017', 'chrome61']` (`[vite.minitool.config.mjs:build.target]`, `[vite.minitool.config.mjs:build.cssTarget]`).
+- `[index.html:/theme-init.js]`: `/theme-init.js` executes synchronously inside `<head>` before `<body>` and `/src/main.jsx` (`[index.html:/src/main.jsx]`), requiring `<meta name="theme-color">` to exist beforehand; favicon `/src/assets/shixu-compass.svg?no-inline` retains `?no-inline`.
+- `[package.json:type]` & `[package.json:private]`: Enforces ESM module resolution (`"type": "module"`) and prevents accidental npm publishing (`"private": true`).
+
+## Side Effects
+
+- `[index.html:/theme-init.js]`: Synchronously reads `localStorage` and mutates `document.documentElement.dataset.theme` and `meta[name="theme-color"]` before executing `/src/main.jsx`.
+- `[package.json:scripts.build]`, `[package.json:scripts.build:minitool]`, `[package.json:scripts.build:pages]`: Emit build artifacts into `dist/client`, `dist/server` + `dist/.openai`, `dist/minitool` + `dist/shixu-minitool.zip`, and `dist/pages` respectively.
+- `[package.json:scripts.audio:timeline]` (and `audio:*` variants): Invoke offline TTS rendering and publishing scripts targeting staging directories and `public/audio/`.
+
+## Verification
+
+- Run full suite: `cd timeline && npm test`
+- Run production build: `cd timeline && npm run build`
+- Run targeted checks: `cd timeline && npm run test:storyboards`, `npm run test:narration`, `npm run test:lesson`, `npm run test:sites`, `npm run test:theme`, `npm run test:deploy`

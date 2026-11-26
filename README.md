@@ -146,3 +146,37 @@ shixu-history/
 ## 开源协议
 
 本项目代码基于 [MIT License](LICENSE) 开源（Copyright © 2026 dongyu-will）。欢迎通过 [Issues](https://github.com/dongyu-will/shixu-history/issues) 与 Pull Request 一起完善历史分镜、纠错校订与交互体验。
+
+---
+
+## System Overview
+
+**Shixu History** is organized as a single deployable frontend workspace under `timeline/` paired with root-level Vercel hosting configuration (`vercel.json`) and GitHub Pages CI (`.github/workflows/deploy-pages.yml`). The application delivers two synchronized historical narrative volumes (100 pre-1949 nodes over 720s and 36 PRC nodes over 480s), a 90-second interactive causal lesson (`/?lesson=road`), client-side study tools (cloze, confusion comparison, and spaced-repetition exam practice), an isolated Xiaohongshu MiniTool bundle, offline data/GPT-SoVITS audio generation pipelines, and static/self-hosted deployment adapters.
+
+## Subdirectories & System Boundaries
+
+- [timeline](./timeline/README.md) — Core Vite + React 19 application workspace (`vite.config.mjs`, `vite.minitool.config.mjs`, `index.html`, `package.json`) rolling up five internal boundaries:
+  - [timeline/src](./timeline/src/README.md) — Main interactive timeline player, D3 map (`MapScene`), WAAPI/SVG/Canvas scenes (`StoryLayer`, `ProcessGraphic`, `StageCinema`, `EvolutionStage`), 90s lesson (`CausalLesson`), study UI (`ExamPractice`, `ConfusionCompare`), and child packages ([heroes](./timeline/src/heroes/README.md), [minitool](./timeline/src/minitool/README.md), [storyboards](./timeline/src/storyboards/README.md)).
+  - [timeline/public](./timeline/public/README.md) — Pre-render theme bootstrap script (`theme-init.js`) and static `audio/` + `data/` datasets.
+  - [timeline/scripts](./timeline/scripts/README.md) — Offline PDF extraction, exam-question curation, GPT-SoVITS/macOS narration synthesis, Whisper/FunASR audits, audio timing (`./timeline/scripts/lib/README.md`), and Pages/Sites/MiniTool/server release packagers.
+  - [timeline/worker](./timeline/worker/README.md) — Sites static asset and SPA HTML 404 fallback worker (`index.js`).
+  - [timeline/deploy](./timeline/deploy/README.md) — Standalone Linux atomic installer (`install.py`), static/S3-redirect HTTP server (`server.py`), Nginx TLS config, and systemd unit.
+
+## Global Invariants
+
+- **Single Master Clock & Exact Time Allocation**: Playback progress, WAAPI SVG choreography, captions, and audio tracks share one synchronized clock (`[App.jsx:HistoryExperience]`, `[stories.js:storyboardEvents]`, `[prc-catalog.js:storyboardPrcEvents]`, `[lesson.js:boundedTime]`), while offline audio rendering fits complete spoken clips within exact scene durations (`720s` / `480s` / `90s` at `44100 Hz`) via `[audio-timing.mjs:fitEventSegments]` without truncating speech.
+- **Relative Subpath & Restrictive CSP Compatibility**: Client assets build with `base: './'` (`[vite.config.mjs:default]`), resolve root-relative URLs via `[site-path.js:sitePath]`, and initialize theme state from same-origin `[theme-init.js:IIFE]` prior to React mount (`[index.html:/theme-init.js]`).
+- **Build Target Isolation**: The web build (`[vite.config.mjs:default]` → `dist/client`) and Xiaohongshu MiniTool IIFE build (`[vite.minitool.config.mjs:default]` → `dist/minitool`, packaged by `[package-minitool.mjs:entryFiles]`) are isolated via `configFile: false`, `publicDir: false`, and `./platform.js` aliasing.
+- **Local-Only User State**: Study progress, SRS review queues, and player preferences persist strictly in client storage (`[study-store.js:recordQuestionAttempt]`, `[road-questions.js:recordAttempt]`, `[minitool/platform.js:storageKey]`) with no remote score submission.
+- **Copyright & Credential Exclusion**: `.gitignore` excludes `output/`, `timeline/public/sources/`, `*.pdf`, and `.env*`; server deployment keeps S3 credentials in `/etc/shixu-object-storage.env` (`0600`) and validates immutable SHA-256 release manifests (`[install.py:main]`, `[server.py:create_server]`).
+
+## Global Side Effects
+
+- **Client Runtime**: Reads/writes `localStorage` or native MiniTool storage (`shixu-*` keys), mutates DOM/SVG/Canvas/WAAPI and `meta[name="theme-color"]` state, drives `<audio>`, Web Audio `AudioContext`, and `navigator.mediaSession`, and fetches static JSON/VTT/M4A assets (or reads packaged MiniTool JSON).
+- **Offline Tooling & Packaging**: Generates JSON datasets in `timeline/public/data/`, stages and atomically publishes `.m4a`/`.vtt`/manifest files in `timeline/public/audio/`, writes build bundles into `timeline/dist/`, and stages self-hosted server release directories under `output/server-releases/`.
+- **Self-Hosted Deployment (Optional)**: Running `[install.py:main]` uploads immutable media objects to S3, writes `/srv/shixu/`, `/etc/shixu-object-storage.env`, and `/etc/systemd/system/shixu-site.service`, and manages the `shixu-web` Nginx container and `ufw` port `8443/tcp`.
+
+## System Verification
+
+- Run full test suite: `cd timeline && npm test`
+- Run full client build: `cd timeline && npm run build`

@@ -67,3 +67,31 @@ Cloudflare Pages 静态文件层默认忽略 `Range` 请求头（返回 `200` �
 ```sh
 python3 scripts/verify-pages-media.py https://shixu-history.pages.dev/ --media-host cdn.jsdelivr.net --flat
 ```
+
+---
+
+## Overview
+Standalone Linux server deployment templates and runtime scripts for self-hosting `timeline` (atomic release installer, local static/S3-presigned redirect HTTP server, Nginx TLS reverse proxy config, and hardened systemd unit).
+
+## Interface
+- `[install.py:ROOT]`, `[install.py:run]`, `[install.py:digest]`, `[install.py:atomic]`, `[install.py:link]`, `[install.py:wait_health]`, `[install.py:main]`: Atomic release installer accepting CLI flags `--artifact` and `--nginx-image`, reading `S3_ENDPOINT`/`SHIXU_OBJECT_ENDPOINT`, `S3_REGION`/`SHIXU_OBJECT_REGION`, `S3_BUCKET`/`SHIXU_OBJECT_BUCKET`, `S3_ACCESS_KEY`/`SHIXU_OBJECT_ACCESS_KEY`, `S3_SECRET_KEY`/`SHIXU_OBJECT_SECRET_KEY`, and optional `SHIXU_HEALTHCHECK_URL`.
+- `[server.py:Handler]` (`_route`, `do_GET`, `do_HEAD`, `translate_path`, `list_directory`, `end_headers`, `log_message`), `[server.py:create_server]`: Local `ThreadingHTTPServer` binding `127.0.0.1:8418` (configured via `__main__` env vars `SHIXU_ROOT`, `SHIXU_OBJECT_ENDPOINT`, `SHIXU_OBJECT_REGION`, `SHIXU_OBJECT_ACCESS_KEY`, `SHIXU_OBJECT_SECRET_KEY`).
+- `[nginx.conf]`: TLS server on port `8443` with `location ^~ /media/` serving `/srv/shixu/public-audio/` and `location /` proxying to `http://127.0.0.1:8418`.
+- `[shixu-site.service]`: systemd `[Service]` unit running `/usr/bin/python3 /srv/shixu/current/deploy/server.py` with `EnvironmentFile=/etc/shixu-object-storage.env`.
+
+## Invariants
+- `[install.py:main]`: Must run as root (`os.getuid() == 0`); verifies `release['id']` matches the first 20 hex chars of `sha256(json.dumps(release['files'], separators=(',', ':')))`, every artifact file resolves inside `source` (no symlinks) with matching SHA-256, and `release['duration'] == 720`, `release['events'] == 100`, `release['cues'] == 164`.
+- `[install.py:main]`: `/srv/shixu` (`ROOT`) must not be a symlink; ports `8418` and `8443` must be free on initial install without a previous symlink; existing immutable S3 objects (`Metadata.sha256`), `public-audio/` replicas, and `retained/` assets must match their SHA-256 digests.
+- `[server.py:create_server]`: Every key in `objects.json` must start with `/audio/` or `/sources/`, and every S3 object key must start with `shixu/public/sha256/`.
+- `[server.py:Handler._route]`, `[server.py:Handler.translate_path]`, `[server.py:Handler.list_directory]`, `[server.py:Handler.log_message]`: Rejects `..` or dot-prefixed path segments and directory listings with `404`; confines static paths to `current/site` (with `retained/` fallback only for `assets/` or `audio/`); omits signed URLs and query strings from logs.
+- `[nginx.conf:location ^~ /media/]`: Serves `/srv/shixu/public-audio/` with `autoindex off`, `gzip off`, and `limit_except GET { deny all; }`.
+- `[shixu-site.service:Service]`: Enforces `DynamicUser=yes`, `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `MemoryMax=192M`, `CPUQuota=50%`, `TasksMax=64`.
+
+## Side Effects
+- `[install.py:main]`: Uploads missing release objects to S3 via `boto3` (`put_object`) and reads them back (`get_object`) to verify byte length and SHA-256.
+- `[install.py:main]`, `[install.py:atomic]`, `[install.py:link]`: Writes `/srv/shixu` (`releases/<id>`, `public-audio/`, `retained/`, `objects.json`, `release-receipt.json`, `current` symlink), `/etc/shixu-object-storage.env` (`0600`), `/etc/systemd/system/shixu-site.service`, and `/etc/letsencrypt/renewal-hooks/deploy/reload-shixu-nginx.sh` (`0755`).
+- `[install.py:main]`: Validates `nginx.conf` and replaces the `shixu-web` Docker container, reloads/restarts `shixu-site.service` via `systemctl`, allows `8443/tcp` via `ufw`, probes `/healthz` locally and via `SHIXU_HEALTHCHECK_URL`, and rolls back symlink, unit, container, and firewall rule on failure.
+- `[server.py:Handler._route]`, `[server.py:create_server]`: Binds `ThreadingHTTPServer` to `127.0.0.1:8418`, reads `release.json`/`objects.json`/static files, generates presigned S3 URLs (`ExpiresIn=7200`), and prints JSON access logs to stdout.
+
+## Verification
+- Run: `cd timeline && npm run test:deploy`
