@@ -1,3 +1,4 @@
+import { getStorage } from './platform.js';
 /**
  * Unified local-first study state: spaced exam reviews ([1, 3, 7] days),
  * per-node mastery ratings, JSON backup/import, and full-text keyword search.
@@ -69,7 +70,7 @@ function sanitizeState(raw, validQuestionIds, validEventIds) {
   return { version: 1, attempts, schedules, mastery };
 }
 
-export function readStudyState(storage = globalThis.localStorage, validQuestionIds = null, validEventIds = null) {
+export function readStudyState(storage = getStorage(), validQuestionIds = null, validEventIds = null) {
   try {
     const text = storage?.getItem?.(STUDY_STORAGE_KEY);
     if (text) {
@@ -95,7 +96,7 @@ export function readStudyState(storage = globalThis.localStorage, validQuestionI
   }
 }
 
-export function writeStudyState(state, storage = globalThis.localStorage) {
+export function writeStudyState(state, storage = getStorage()) {
   try {
     storage?.setItem?.(STUDY_STORAGE_KEY, JSON.stringify(state));
     return true;

@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { savedPlaybackPreference } from './narration.js';
+import { savedPlaybackPreference as readWebPreference } from './narration.js';
 import { sitePath } from './site-path.js';
+import { getStorage, isMiniTool, loadJson } from './platform.js';
+
+const savedPlaybackPreference = isMiniTool
+  ? (key) => getStorage().getItem(key) !== 'false'
+  : readWebPreference;
 
 /** One local audio track per volume, sampled by the map clock; no browser speech queues. */
 export function useNarration({clock,playing,rate,onNotice,manifestUrl='/audio/timeline-zh.json'}) {
@@ -22,9 +27,7 @@ export function useNarration({clock,playing,rate,onNotice,manifestUrl='/audio/ti
     }
     const abort=new AbortController();loadAbort.current=abort;setLoading(true);
     try {
-      const response=await fetch(sitePath(manifestUrl),{signal:abort.signal});
-      if(!response.ok)throw Error('配音资料暂不可用');
-      const next=await response.json();
+      const next=await loadJson(manifestUrl,{signal:abort.signal});
       if(next.version!==1||!next.audio||!next.cues?.length)throw Error('配音资料不完整');
       const audioURL=new URL(sitePath(next.audio),window.location.href);
       // Do not reuse a cached pre-fix response that advertised no seekable range.
@@ -39,7 +42,13 @@ export function useNarration({clock,playing,rate,onNotice,manifestUrl='/audio/ti
     finally{if(!abort.signal.aborted)setLoading(false);}
   },[manifestUrl,onNotice]);
   useEffect(()=>{loadManifest();return()=>loadAbort.current?.abort();},[loadManifest]);
-  useEffect(()=>{try{localStorage.setItem('shixu-voice',String(voice));localStorage.setItem('shixu-captions',String(captionsVisible));}catch{}},[voice,captionsVisible]);
+  useEffect(() => {
+    try {
+      const storage = getStorage();
+      if (!isMiniTool) storage?.setItem('shixu-voice', String(voice));
+      storage?.setItem('shixu-captions', String(captionsVisible));
+    } catch {}
+  }, [voice, captionsVisible]);
   const fail=useCallback(()=>{
     setSessionBlocked(true);
     setWaiting(false);

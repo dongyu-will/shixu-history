@@ -3,6 +3,7 @@ import { geoGraticule10, geoMercator, geoPath } from 'd3-geo';
 import { AUTHORED_STORIES } from './stories.js';
 import { StoryLayer } from './StoryLayer.jsx';
 import { getSceneAtmosphere } from './EraAtmosphere.js';
+import { observeMediaQuery } from './media-query.js';
 import { PROCESS_PLACES } from './storyboards/places.js';
 import { PRC_PLACES } from './storyboards/prc-places.js';
 
@@ -27,8 +28,7 @@ function useReducedMotion() {
     const m = matchMediaSafe('(prefers-reduced-motion: reduce)');
     if (!m) return undefined;
     const f = () => setReduce(m.matches);
-    m.addEventListener('change', f);
-    return () => m.removeEventListener('change', f);
+    return observeMediaQuery(m, f);
   }, []);
   return reduce;
 }
@@ -92,8 +92,7 @@ export const MapScene = memo(function MapScene({
     const media = matchMediaSafe('(max-width: 760px), (max-height: 500px) and (pointer: coarse)');
     if (!media) return undefined;
     const update = () => setCompact(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
+    return observeMediaQuery(media, update);
   }, []);
 
   const authored = stories[scene.id];

@@ -1,3 +1,4 @@
+import { getStorage } from './platform.js';
 import { useCallback, useEffect, useState } from 'react';
 
 export const THEME_STORAGE_KEY = 'shixu-theme';
@@ -14,7 +15,7 @@ export function nextTheme(current) {
   return normalizeTheme(current) === 'dark' ? 'light' : 'dark';
 }
 
-export function readStoredTheme(storage = globalThis.localStorage) {
+export function readStoredTheme(storage = getStorage()) {
   try {
     const saved = storage?.getItem(THEME_STORAGE_KEY);
     return saved === 'light' || saved === 'dark' ? saved : null;
@@ -23,7 +24,7 @@ export function readStoredTheme(storage = globalThis.localStorage) {
   }
 }
 
-export function applyTheme(theme, { doc = globalThis.document, storage = globalThis.localStorage, persist = false } = {}) {
+export function applyTheme(theme, { doc = globalThis.document, storage = getStorage(), persist = false } = {}) {
   const normalized = normalizeTheme(theme);
   if (doc?.documentElement) {
     doc.documentElement.dataset.theme = normalized;

@@ -5,7 +5,7 @@
  */
 import { AUTHORED_STORIES, PLAYBACK_SECONDS, storyboardEvents } from './stories.js';
 import { fallbackCaptions } from './narration.js';
-import { sitePath } from './site-path.js';
+import { getPackagedCues, isMiniTool, loadJson } from './platform.js';
 
 export const DEFAULT_VOLUME_ID = 'modern';
 export const VOLUME_ORDER = ['modern', 'prc'];
@@ -17,7 +17,7 @@ export const VOLUMES = {
     label: '中国近代史',
     range: '1840—1949',
     dataUrl: '/data/history.json',
-    audioManifestUrl: '/audio/timeline-zh.json',
+    audioManifestUrl: isMiniTool ? null : '/audio/timeline-zh.json',
     chapterOffset: 0,
     totalSeconds: PLAYBACK_SECONDS,
     hasAudioTrack: true,
@@ -30,7 +30,7 @@ export const VOLUMES = {
     label: '新中国史',
     range: '1949—新时代',
     dataUrl: '/data/history-prc.json',
-    audioManifestUrl: '/audio/timeline-prc-zh.json',
+    audioManifestUrl: isMiniTool ? null : '/audio/timeline-prc-zh.json',
     chapterOffset: 5,
     totalSeconds: 480,
     hasAudioTrack: true,
@@ -65,9 +65,7 @@ export async function loadVolumeBundle(volumeId) {
 
   const meta = VOLUMES[id];
   const promise = (async () => {
-    const res = await fetch(sitePath(meta.dataUrl));
-    if (!res.ok) throw new Error(`无法载入${meta.label}数据，请稍后重试。`);
-    const raw = await res.json();
+    const raw = await loadJson(meta.dataUrl);
 
     if (id === 'modern') {
       const events = storyboardEvents(raw.events).map((e) => ({ ...e, volume: 'modern' }));
@@ -77,7 +75,7 @@ export async function loadVolumeBundle(volumeId) {
         events,
         chapters: raw.chapters.map((ch, idx) => ({ ...ch, volume: 'modern', localIndex: idx, globalIndex: idx })),
         stories: AUTHORED_STORIES,
-        fallbackCues: fallbackCaptions(events),
+        fallbackCues: getPackagedCues(id) ?? fallbackCaptions(events),
       };
     }
 
@@ -97,7 +95,7 @@ export async function loadVolumeBundle(volumeId) {
         globalIndex: meta.chapterOffset + idx,
       })),
       stories: PRC_STORIES,
-      fallbackCues: prcFallbackCaptions(events),
+      fallbackCues: getPackagedCues(id) ?? prcFallbackCaptions(events),
     };
   })();
 

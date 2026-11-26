@@ -859,13 +859,14 @@ export function ExamPractice({
       )}
 
       <details className="study-backup">
-        <summary>备份与管理学习记录</summary>
+        <summary>{onExportBackup ? '备份与管理学习记录' : '管理学习记录'}</summary>
         <div className="backup-body">
           <p>
-            当前保存在本机浏览器：共 {studyState.attempts.length} 次真题作答、
+            {onExportBackup ? '当前保存在本机浏览器' : '当前学习记录'}：共 {studyState.attempts.length} 次真题作答、
             {Object.keys(studyState.mastery).length} 条史事掌握度标记。
           </p>
           <div className="backup-actions">
+            {onExportBackup && <>
             <button
               type="button"
               onClick={() => {
@@ -887,6 +888,7 @@ export function ExamPractice({
               className="sr-only"
               onChange={handleFileChange}
             />
+            </>}
             {!confirmReset ? (
               <button
                 type="button"
@@ -903,7 +905,7 @@ export function ExamPractice({
                   {Object.keys(studyState.mastery).length} 条掌握度标记（清空后 8 秒内可撤销）。
                 </p>
                 <span className="reset-confirm">
-                  <button
+                  {onExportBackup && <button
                     type="button"
                     onClick={() => {
                       onExportBackup();
@@ -911,7 +913,7 @@ export function ExamPractice({
                     }}
                   >
                     先导出备份
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     className="danger-button"

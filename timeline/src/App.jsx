@@ -57,7 +57,7 @@ import {
   writeSfxPreference,
 } from './foley.js';
 
-const CausalLesson = lazy(() =>
+const CausalLesson = isMiniTool ? null : lazy(() =>
   import('./CausalLesson.jsx').then((m) => ({ default: m.CausalLesson })),
 );
 const ConfusionCompare = lazy(() =>
@@ -80,6 +80,8 @@ import {
 } from './playlist.js';
 import { REPO } from './repo.js';
 import { sitePath } from './site-path.js';
+import { getStorage, isMiniTool, loadJson } from './platform.js';
+import { observeMediaQuery } from './media-query.js';
 import { beatAt } from './stories.js';
 import {
   DEFAULT_VOLUME_ID,
@@ -135,7 +137,7 @@ const RATE_OPTIONS = [0.5, 1, 1.5, 2];
 
 function readSavedRate() {
   try {
-    const raw = Number(localStorage.getItem(RATE_KEY));
+    const raw = Number(getStorage().getItem(RATE_KEY));
     return RATE_OPTIONS.includes(raw) ? raw : 1;
   } catch {
     return 1;
@@ -145,7 +147,7 @@ const LAST_POS_KEY = 'shixu-last-pos-v1';
 
 function readVolumePositions() {
   try {
-    const raw = localStorage.getItem(LAST_POS_KEY);
+    const raw = getStorage().getItem(LAST_POS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -156,7 +158,7 @@ function readVolumePositions() {
 
 function writeVolumePositions(positions) {
   try {
-    localStorage.setItem(LAST_POS_KEY, JSON.stringify(positions));
+    getStorage().setItem(LAST_POS_KEY, JSON.stringify(positions));
   } catch {
     // Ignore storage failures in restricted contexts.
   }
@@ -174,7 +176,7 @@ const readableDate = (e) => {
 
 function readBoolPref(key, fallback = false) {
   try {
-    const value = localStorage.getItem(key);
+    const value = getStorage().getItem(key);
     return value === null ? fallback : value === 'true';
   } catch {
     return fallback;
@@ -249,6 +251,8 @@ function HistoryExperience({
   const [overview, setOverview] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [panel, setPanel] = useState(initialPanel);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const preferencesTrigger = useRef(null);
   const [detailId, setDetailId] = useState(events[initialIndex].id);
   const [detailHistory, setDetailHistory] = useState([]);
   const [detailTab, setDetailTab] = useState('summary');
@@ -277,17 +281,17 @@ function HistoryExperience({
     const compact = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 760px)') : null;
     const syncMotion = () => media && setReduceMotion(media.matches);
     const syncCompact = () => compact && setIsCompactViewport(compact.matches);
-    media?.addEventListener('change', syncMotion);
-    compact?.addEventListener('change', syncCompact);
+    const stopMotion = observeMediaQuery(media, syncMotion);
+    const stopCompact = observeMediaQuery(compact, syncCompact);
     return () => {
-      media?.removeEventListener('change', syncMotion);
-      compact?.removeEventListener('change', syncCompact);
+      stopMotion();
+      stopCompact();
     };
   }, []);
 
   useEffect(() => {
     try {
-      localStorage.setItem(RATE_KEY, String(rate));
+      getStorage().setItem(RATE_KEY, String(rate));
     } catch {
       // Ignore storage errors.
     }
@@ -307,7 +311,7 @@ function HistoryExperience({
   const [examLoading, setExamLoading] = useState(true);
   const [examError, setExamError] = useState('');
   const [examSubmitted, setExamSubmitted] = useState({});
-  const [studyState, setStudyState] = useState(() => readStudyState(globalThis.localStorage, null, null).state);
+  const [studyState, setStudyState] = useState(() => readStudyState(getStorage(), null, null).state);
   const studyStateRef = useRef(studyState);
   studyStateRef.current = studyState;
   const lastClearedStudyRef = useRef(null);
@@ -391,7 +395,7 @@ function HistoryExperience({
     playing,
     rate,
     onNotice: setNotice,
-    manifestUrl: meta.audioManifestUrl,
+    manifestUrl: isMiniTool ? null : meta.audioManifestUrl,
   });
   const captions = narration.manifest?.cues || fallbackCues;
   const [captionIndex, setCaptionIndex] = useState(-1);
@@ -420,18 +424,14 @@ function HistoryExperience({
   const loadExamQuestions = useCallback(() => {
     setExamLoading(true);
     setExamError('');
-    return fetch(sitePath('/data/exam-questions.json'))
-      .then((res) => {
-        if (!res.ok) throw new Error('真题库暂时加载失败');
-        return res.json();
-      })
+    return loadJson('/data/exam-questions.json')
       .then((payload) => {
         const list = Array.isArray(payload.questions) ? payload.questions : [];
         const analysis = Array.isArray(payload.analysisQuestions) ? payload.analysisQuestions : [];
         setExamQuestions(list);
         setAnalysisQuestions(analysis);
         const validQ = new Set(list.map((q) => q.id));
-        const restored = readStudyState(globalThis.localStorage, validQ, null);
+        const restored = readStudyState(getStorage(), validQ, null);
         // Merge in case user interacted before fetch completed.
         const current = studyStateRef.current;
         const merged =
@@ -450,7 +450,7 @@ function HistoryExperience({
         if (restored.error) setNotice(restored.error);
       })
       .catch((err) => {
-        setExamError(err.message || '真题库暂时加载失败');
+        setExamError(isMiniTool ? '包内题库暂时无法载入，请重试。' : (err.message || '真题库暂时加载失败'));
       })
       .finally(() => {
         setExamLoading(false);
@@ -467,7 +467,9 @@ function HistoryExperience({
     const saved = writeStudyState(next);
     setStudyState(next);
     if (!saved) {
-      setNotice('当前浏览器无法写入本地存储（如隐私模式或空间已满），刷新后进度可能无法保留。');
+      setNotice(isMiniTool
+        ? '小工具暂时无法保存，本次学习记录在关闭后可能丢失。'
+        : '当前浏览器无法写入本地存储（如隐私模式或空间已满），刷新后进度可能无法保留。');
     }
     return next;
   }, []);
@@ -491,6 +493,7 @@ function HistoryExperience({
   );
 
   const handleExportBackup = useCallback(() => {
+    if (isMiniTool) return;
     const content = exportStudyBackup(studyStateRef.current);
     const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -777,7 +780,7 @@ function HistoryExperience({
     setBackgroundAudio((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem(WALKMAN_KEY, String(next));
+        getStorage().setItem(WALKMAN_KEY, String(next));
       } catch {
         // Keep current session switchable if storage is unavailable.
       }
@@ -979,7 +982,7 @@ function HistoryExperience({
 
   // Media Session integration for lock-screen / headphone controls in Walkman & normal playback
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (isMiniTool || !('mediaSession' in navigator)) return;
     try {
       if (typeof MediaMetadata !== 'undefined') {
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -1002,7 +1005,7 @@ function HistoryExperience({
   }, [scene, playing, playlistKind, data.chapters, step]);
 
   const canFullscreen = Boolean(
-    typeof document !== 'undefined' &&
+    !isMiniTool && typeof document !== 'undefined' &&
       document.documentElement?.requestFullscreen &&
       !window.matchMedia?.('(max-width: 760px)')?.matches,
   );
@@ -1059,7 +1062,11 @@ function HistoryExperience({
     openPanel('compare');
   };
   const openExam = () => openPanel('exam');
-  const full = async () => {
+  const closePreferences = useCallback(() => {
+    setPreferencesOpen(false);
+    requestAnimationFrame(() => preferencesTrigger.current?.focus());
+  }, []);
+  const full = isMiniTool ? undefined : async () => {
     document.getElementById('player-prefs-popover')?.hidePopover?.();
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -1071,6 +1078,10 @@ function HistoryExperience({
 
   useEffect(() => {
     const handler = (e) => {
+      if (preferencesOpen) {
+        if (e.key === 'Escape') closePreferences();
+        return;
+      }
       if (
         dialogRef.current?.open ||
         /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) ||
@@ -1093,7 +1104,7 @@ function HistoryExperience({
         e.preventDefault();
         step(-1);
       }
-      if ((e.key === 'm' || e.key === 'M') && !isInteractiveTarget) {
+      if (!isMiniTool && (e.key === 'm' || e.key === 'M') && !isInteractiveTarget) {
         e.preventDefault();
         narration.toggleVoice();
       }
@@ -1136,7 +1147,7 @@ function HistoryExperience({
       document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('fullscreenchange', fs);
     };
-  }, [toggle, step, backgroundAudio, playing, narration, total, starts, paintTime, canFullscreen]);
+  }, [toggle, step, backgroundAudio, playing, narration, total, starts, paintTime, canFullscreen, preferencesOpen, closePreferences]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -1262,6 +1273,142 @@ function HistoryExperience({
   }, [panel, detailTab, detail.id, detail.headline, detail.summary]);
   const detailAllRevealed =
     clozeMasked && detailAllBlankKeys.length > 0 && detailAllBlankKeys.every((k) => clozeRevealed[k]);
+  const subtitles = narration.captionsVisible && activeCaption && (hasStartedPlayback || playing || clock.current.time > 0.2) && (
+    <div className={isMiniTool ? 'minitool-subtitles' : 'narration-subtitles'} aria-label="同步字幕">
+      <p key={activeCaption.text}>{activeCaption.text}</p>
+    </div>
+  );
+
+  const inlineSubtitles = isMiniTool && isCompactViewport;
+  const preferenceControls = (
+    <>
+      <div className="prefs-section">
+        <span className="prefs-label">播放速度</span>
+        <div className="prefs-rate-row" role="group" aria-label="选择播放速度">
+          {RATE_OPTIONS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={`prefs-rate-btn ${rate === v ? 'is-active' : ''}`}
+              aria-pressed={rate === v}
+              onClick={() => setRate(v)}
+            >
+              {v}×
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="prefs-toggles">
+        <button
+          type="button"
+          className={`prefs-row sfx-toggle ${sfx && !reduceMotion ? 'is-active' : ''}`}
+          aria-pressed={sfx}
+          disabled={reduceMotion}
+          title={reduceMotion ? '系统已开启减弱动态效果，音效已自动静音' : undefined}
+          onClick={toggleSfx}
+        >
+          <Waveform size={17} />
+          <span>音效</span>
+          <em>{reduceMotion ? '减动效已静音' : sfx ? '已开' : '已关'}</em>
+        </button>
+        <button
+          type="button"
+          className={`prefs-row ${loopMode ? 'is-active' : ''}`}
+          aria-pressed={loopMode}
+          onClick={() => setLoopMode((v) => !v)}
+        >
+          <Repeat size={17} />
+          <span>{isQueued ? '专题循环' : '单章循环'}</span>
+          <em>{loopMode ? '已开' : '已关'}</em>
+        </button>
+        {!isMiniTool && <button
+          type="button"
+          className={`prefs-row ${backgroundAudio ? 'is-active' : ''}`}
+          aria-pressed={backgroundAudio}
+          onClick={toggleWalkman}
+        >
+          <Headphones size={17} />
+          <span>随身听（后台播音）</span>
+          <em>{backgroundAudio ? '已开' : '已关'}</em>
+        </button>}
+      </div>
+      <div className="prefs-footer">
+        <button
+          type="button"
+          onClick={() => {
+            if (isMiniTool) closePreferences();
+            else document.getElementById('player-prefs-popover')?.hidePopover?.();
+            setPlaylistMeta({ kind: 'all', label: '', ids: null });
+            setHasStartedPlayback(true);
+            seek(0, false);
+            setPlaying(true);
+          }}
+        >
+          <ArrowCounterClockwise size={15} />
+          <span>从头播放本篇</span>
+        </button>
+        {canFullscreen && (
+          <button type="button" onClick={full}>
+            <ArrowsOut size={15} />
+            <span>{fullScreen ? '退出全屏' : '全屏'}</span>
+          </button>
+        )}
+      </div>
+      {!isMiniTool && <div className="prefs-footer">
+        <button
+          type="button"
+          onClick={() => {
+            handleExportBackup();
+            setNotice('已保存记录备份文件，可在其他设备导入恢复。');
+          }}
+        >
+          <DownloadSimple size={14} />
+          <span>导出备份</span>
+        </button>
+        <button type="button" onClick={() => prefsBackupInputRef.current?.click()}>
+          <UploadSimple size={14} />
+          <span>导入备份</span>
+        </button>
+        <input
+          ref={prefsBackupInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            try {
+              const summary = handleImportBackup(await file.text());
+              setNotice(
+                `已合并记录：新增 ${summary.addedAttempts} 次作答、更新 ${summary.updatedMastery} 条掌握度。`,
+              );
+            } catch (err) {
+              setNotice(err.message || '无法识别该文件，请选择之前从「史序」导出的备份文件。');
+            }
+          }}
+        />
+      </div>}
+      {!isMiniTool && <div className="prefs-footer prefs-footer-links">
+        <a href={`./?lesson=road&fromVol=${volumeId}&fromEvent=${scene.id}`}>
+          <span>打开 90 秒互动精讲</span>
+          <ArrowUpRight size={14} />
+        </a>
+        {REPO.url && (
+          <a
+            href={REPO.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={REPO.ariaLabel}
+          >
+            <GithubLogo size={15} />
+            <span>{REPO.label}</span>
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        )}
+      </div>}
+    </>
+  );
 
   return (
     <main
@@ -1274,7 +1421,7 @@ function HistoryExperience({
         }
       }}
     >
-      <audio
+      {!isMiniTool && <audio
         ref={narration.audioRef}
         className="narration-audio"
         src={narration.manifest?.audio}
@@ -1308,11 +1455,11 @@ function HistoryExperience({
         {narration.manifest && (
           <track kind="captions" src={narration.manifest.captions} srcLang="zh-CN" label="简体中文字幕" />
         )}
-      </audio>
+      </audio>}
 
-      <header className="masthead">
+      <header className="masthead" hidden={preferencesOpen}>
         <div className="brand-group">
-          <a className="brand" href="./" aria-label="史序首页">
+          <a className="brand" href={isMiniTool ? './index.html' : './'} aria-label="史序首页">
             <Compass weight="light" size={22} />
             <span>史序</span>
             <i />
@@ -1378,6 +1525,7 @@ function HistoryExperience({
       <section
         className={`stage ${playing ? 'is-playing' : 'is-paused'}`}
         aria-label="历史叙事主画面"
+        hidden={preferencesOpen}
       >
         <div
           className={`map-viewport ${cinemaActive ? 'has-cinema-stage' : ''} ${playing ? 'is-playing' : 'is-paused'}`}
@@ -1493,6 +1641,7 @@ function HistoryExperience({
           suppress={suppressIntertitle}
         />
 
+        {inlineSubtitles && subtitles}
         <article className="story" key={scene.id}>
           <div className="story-head-meta">
             <div className="year-line">
@@ -1606,14 +1755,11 @@ function HistoryExperience({
           </div>
         )}
 
-        {narration.captionsVisible && activeCaption && (hasStartedPlayback || playing || clock.current.time > 0.2) && (
-          <div className="narration-subtitles" aria-label="配音字幕">
-            <p key={activeCaption.text}>{activeCaption.text}</p>
-          </div>
-        )}
+        {!isMiniTool && subtitles}
       </section>
 
-      <footer className="player">
+      <footer className="player" hidden={preferencesOpen}>
+        {isMiniTool && !inlineSubtitles && subtitles}
         {(isQueued || loopMode || backgroundAudio) && (
           <div className="playlist-bar" role="status">
             <span className="playlist-status-pills">
@@ -1738,7 +1884,7 @@ function HistoryExperience({
             <span>{formatClock(isQueued ? playlistTotalSeconds : total)}</span>
           </div>
           <div className="transport-secondary">
-            <button
+            {!isMiniTool && <button
               type="button"
               className={`narration-toggle ${narration.voice ? 'is-active' : ''}`}
               aria-label={narration.voice ? '关闭配音' : '开启配音'}
@@ -1764,13 +1910,13 @@ function HistoryExperience({
                     ? 'AI配音'
                     : '配音'}
               </span>
-            </button>
+            </button>}
             <button
               type="button"
               className={`narration-toggle ${narration.captionsVisible ? 'is-active' : ''}`}
               aria-label={narration.captionsVisible ? '关闭字幕' : '开启字幕'}
               aria-pressed={narration.captionsVisible}
-              title="配音字幕（C）"
+              title="同步字幕（C）"
               onClick={narration.toggleCaptions}
             >
               <ClosedCaptioning size={18} />
@@ -1794,9 +1940,14 @@ function HistoryExperience({
               className={`narration-toggle prefs-trigger ${
                 rate !== 1 || loopMode || backgroundAudio ? 'has-active-pref' : ''
               }`}
-              popoverTarget="player-prefs-popover"
+              ref={isMiniTool ? preferencesTrigger : undefined}
+              popoverTarget={isMiniTool ? undefined : 'player-prefs-popover'}
+              onClick={isMiniTool ? () => {
+                setPlaying(false);
+                setPreferencesOpen(true);
+              } : undefined}
               aria-label="播放设置与更多工具"
-              title="倍速、循环、音效、随身听与备份"
+              title={isMiniTool ? '倍速、循环与音效' : '倍速、循环、音效、随身听与备份'}
             >
               <SlidersHorizontal size={18} />
               <span>设置</span>
@@ -1805,132 +1956,11 @@ function HistoryExperience({
           </div>
         </div>
 
-        <div id="player-prefs-popover" popover="auto" className="prefs-popover" aria-label="播放设置">
-          <div className="prefs-section">
-            <span className="prefs-label">播放速度</span>
-            <div className="prefs-rate-row" role="group" aria-label="选择播放速度">
-              {RATE_OPTIONS.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className={`prefs-rate-btn ${rate === v ? 'is-active' : ''}`}
-                  aria-pressed={rate === v}
-                  onClick={() => setRate(v)}
-                >
-                  {v}×
-                </button>
-              ))}
-            </div>
+        {!isMiniTool && (
+          <div id="player-prefs-popover" popover="auto" className="prefs-popover" aria-label="播放设置">
+            {preferenceControls}
           </div>
-          <div className="prefs-toggles">
-            <button
-              type="button"
-              className={`prefs-row sfx-toggle ${sfx && !reduceMotion ? 'is-active' : ''}`}
-              aria-pressed={sfx}
-              disabled={reduceMotion}
-              title={reduceMotion ? '系统已开启减弱动态效果，音效已自动静音' : undefined}
-              onClick={toggleSfx}
-            >
-              <Waveform size={17} />
-              <span>音效</span>
-              <em>{reduceMotion ? '减动效已静音' : sfx ? '已开' : '已关'}</em>
-            </button>
-            <button
-              type="button"
-              className={`prefs-row ${loopMode ? 'is-active' : ''}`}
-              aria-pressed={loopMode}
-              onClick={() => setLoopMode((v) => !v)}
-            >
-              <Repeat size={17} />
-              <span>{isQueued ? '专题循环' : '单章循环'}</span>
-              <em>{loopMode ? '已开' : '已关'}</em>
-            </button>
-            <button
-              type="button"
-              className={`prefs-row ${backgroundAudio ? 'is-active' : ''}`}
-              aria-pressed={backgroundAudio}
-              onClick={toggleWalkman}
-            >
-              <Headphones size={17} />
-              <span>随身听（后台播音）</span>
-              <em>{backgroundAudio ? '已开' : '已关'}</em>
-            </button>
-          </div>
-          <div className="prefs-footer">
-            <button
-              type="button"
-              onClick={() => {
-                document.getElementById('player-prefs-popover')?.hidePopover?.();
-                setPlaylistMeta({ kind: 'all', label: '', ids: null });
-                setHasStartedPlayback(true);
-                seek(0, false);
-                setPlaying(true);
-              }}
-            >
-              <ArrowCounterClockwise size={15} />
-              <span>从头播放本篇</span>
-            </button>
-            {canFullscreen && (
-              <button type="button" onClick={full}>
-                <ArrowsOut size={15} />
-                <span>{fullScreen ? '退出全屏' : '全屏'}</span>
-              </button>
-            )}
-          </div>
-          <div className="prefs-footer">
-            <button
-              type="button"
-              onClick={() => {
-                handleExportBackup();
-                setNotice('已保存记录备份文件，可在其他设备导入恢复。');
-              }}
-            >
-              <DownloadSimple size={14} />
-              <span>导出备份</span>
-            </button>
-            <button type="button" onClick={() => prefsBackupInputRef.current?.click()}>
-              <UploadSimple size={14} />
-              <span>导入备份</span>
-            </button>
-            <input
-              ref={prefsBackupInputRef}
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (!file) return;
-                try {
-                  const summary = handleImportBackup(await file.text());
-                  setNotice(
-                    `已合并记录：新增 ${summary.addedAttempts} 次作答、更新 ${summary.updatedMastery} 条掌握度。`,
-                  );
-                } catch (err) {
-                  setNotice(err.message || '无法识别该文件，请选择之前从「史序」导出的备份文件。');
-                }
-              }}
-            />
-          </div>
-          <div className="prefs-footer prefs-footer-links">
-            <a href={`./?lesson=road&fromVol=${volumeId}&fromEvent=${scene.id}`}>
-              <span>打开 90 秒互动精讲</span>
-              <ArrowUpRight size={14} />
-            </a>
-            {REPO.url && (
-              <a
-                href={REPO.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={REPO.ariaLabel}
-              >
-                <GithubLogo size={15} />
-                <span>{REPO.label}</span>
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </a>
-            )}
-          </div>
-        </div>
+        )}
 
         {narration.voice && playing && narration.waiting && (
           <span className="narration-waiting" role="status">
@@ -1965,6 +1995,19 @@ function HistoryExperience({
           })}
         </div>
       </footer>
+
+      {isMiniTool && preferencesOpen && (
+        <section className="minitool-preferences" aria-labelledby="minitool-prefs-title">
+          <header className="minitool-prefs-header">
+            <h2 id="minitool-prefs-title">播放设置</h2>
+            <button type="button" autoFocus onClick={closePreferences}>
+              <ArrowLeft size={17} />
+              返回播放
+            </button>
+          </header>
+          {preferenceControls}
+        </section>
+      )}
 
       <dialog
         ref={dialogRef}
@@ -2008,8 +2051,8 @@ function HistoryExperience({
                 studyState={studyState}
                 onRecordAttempt={handleRecordAttempt}
                 onInspectMap={inspectOnMap}
-                onExportBackup={handleExportBackup}
-                onImportBackup={handleImportBackup}
+                onExportBackup={isMiniTool ? undefined : handleExportBackup}
+                onImportBackup={isMiniTool ? undefined : handleImportBackup}
                 onResetStudy={handleResetStudy}
                 onRetryExam={loadExamQuestions}
                 examState={examState}
@@ -2024,13 +2067,13 @@ function HistoryExperience({
             <>
               <h2 id="dialog-title">史事目录与导览</h2>
               <div className="directory-featured">
-                <a className="directory-sample-card" href={`./?lesson=road&fromVol=${volumeId}&fromEvent=${scene.id}`}>
+                {!isMiniTool && <a className="directory-sample-card" href={`./?lesson=road&fromVol=${volumeId}&fromEvent=${scene.id}`}>
                   <div>
                     <strong>道路与建军 · 90 秒互动精讲</strong>
                     <span>秋收起义 → 三湾改编 → 古田会议，含决策判断与章末复原</span>
                   </div>
                   <ArrowUpRight size={17} />
-                </a>
+                </a>}
                 <div className="directory-spotlight-row" aria-label="精选视觉特写与演化">
                   {PILOT_STAGE_LIST.map((item) => (
                     <button
@@ -2430,7 +2473,9 @@ function HistoryExperience({
                   {allStories[detail.id]?.sources?.length > 0 && (
                     <div className="animation-sources">
                       <h3>动画史料</h3>
-                      {allStories[detail.id].sources.map((source) => (
+                      {allStories[detail.id].sources.map((source) => isMiniTool ? (
+                        <p key={source.title}>{source.title}</p>
+                      ) : (
                         <a key={source.url} href={source.url} target="_blank" rel="noreferrer">
                           {source.title}
                           <ArrowUpRight size={14} />
@@ -2522,7 +2567,7 @@ function HistoryExperience({
 
 export function App() {
   const params = new URLSearchParams(location.search);
-  const isLesson = params.get('lesson') === 'road';
+  const isLesson = !isMiniTool && params.get('lesson') === 'road';
   const initialEvent = params.get('event');
   const initialVol = normalizeVolumeId(
     params.get('vol') || (initialEvent?.startsWith('prc-') ? 'prc' : DEFAULT_VOLUME_ID),
@@ -2542,10 +2587,7 @@ export function App() {
     const secondaryVol = primaryVol === 'modern' ? 'prc' : 'modern';
 
     Promise.all([
-      fetch(sitePath('/data/china-d3.json')).then((r) => {
-        if (!r.ok) throw new Error('地图底图暂时加载失败，请检查网络后重试。');
-        return r.json();
-      }),
+      loadJson('/data/china-d3.json'),
       loadVolumeBundle(primaryVol),
     ])
       .then(([geo, primaryBundle]) => {
@@ -2564,7 +2606,7 @@ export function App() {
         }
       })
       .catch(() => {
-        if (alive) setError('网络波动或资源加载中断，请稍后重试。');
+        if (alive) setError(isMiniTool ? '包内地图或史料加载失败，请重新打开。' : '网络波动或资源加载中断，请稍后重试。');
       });
 
     return () => {
@@ -2584,11 +2626,18 @@ export function App() {
       })
       .catch(() => {
         setPendingNav(null);
-        setSwitchNotice(`网络波动，「${VOLUMES[id].label}」暂时无法载入，请重试。`);
+        setSwitchNotice(`「${VOLUMES[id].label}」暂时无法载入，请重试。`);
       })
       .finally(() => {
         setSwitchingVolume((cur) => (cur === id ? null : cur));
       });
+  }, []);
+
+  useEffect(() => {
+    if (!isMiniTool) return;
+    const onError = () => setSwitchNotice('小工具暂时无法保存，本次学习记录在关闭后可能丢失。');
+    window.addEventListener('shixu-storage-error', onError);
+    return () => window.removeEventListener('shixu-storage-error', onError);
   }, []);
 
   const consumePendingNav = useCallback(() => setPendingNav(null), []);
@@ -2618,7 +2667,7 @@ export function App() {
     );
   }
 
-  return isLesson ? (
+  return !isMiniTool && isLesson ? (
     <Suspense
       fallback={
         <main className="load-screen">

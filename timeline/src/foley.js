@@ -1,3 +1,4 @@
+import { getStorage } from './platform.js';
 export const SFX_STORAGE_KEY = 'shixu-sfx';
 
 const CONVERGENCE_MODES = new Set(['geography', 'rendezvous', 'union']);
@@ -6,7 +7,7 @@ let sfxEnabled = true;
 let audioCtx = null;
 let paperNoiseBuffer = null;
 
-export function readSfxPreference(storage = globalThis.localStorage) {
+export function readSfxPreference(storage = getStorage()) {
   try {
     const raw = storage?.getItem?.(SFX_STORAGE_KEY);
     if (raw === null || raw === undefined) return true;
@@ -19,7 +20,7 @@ export function readSfxPreference(storage = globalThis.localStorage) {
   }
 }
 
-export function writeSfxPreference(enabled, storage = globalThis.localStorage) {
+export function writeSfxPreference(enabled, storage = getStorage()) {
   const value = Boolean(enabled);
   try {
     storage?.setItem?.(SFX_STORAGE_KEY, String(value));

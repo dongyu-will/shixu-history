@@ -1,0 +1,194 @@
+body { min-width: 0; }
+
+:root {
+  --shixu-edge-left: var(--shixu-container-left, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+  --shixu-edge-right: var(--shixu-container-right, var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+  --shixu-edge-bottom: var(--shixu-container-bottom, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.experience, .reading-dialog {
+  padding-top: 0;
+  padding-top: var(--shixu-container-top, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+}
+
+.narrated-experience .player, .reading-dialog {
+  padding-bottom: 12px;
+  padding-bottom: calc(12px + var(--shixu-edge-bottom));
+}
+
+.minitool-subtitles { padding: 7px 0 2px; color: var(--ui-heading); text-align: center; }
+.minitool-subtitles p {
+  max-width: 42em;
+  margin: 0 auto;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+.narrated-experience > [hidden] { display: none; }
+
+.minitool-preferences {
+  align-self: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 560px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  padding-left: calc(16px + var(--shixu-edge-left));
+  padding-right: calc(16px + var(--shixu-edge-right));
+  padding-bottom: calc(16px + var(--shixu-edge-bottom));
+}
+
+.minitool-prefs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--ui-line-soft);
+}
+
+.minitool-prefs-header h2 { margin: 0; font-size: 20px; }
+.minitool-prefs-header button { display: inline-flex; align-items: center; min-height: 44px; color: var(--ui-accent); }
+.minitool-prefs-header button svg { margin-right: 6px; }
+.minitool-preferences > div + div { margin-top: 12px; }
+.minitool-preferences button { min-width: 44px; min-height: 44px; }
+
+@media (max-width: 760px) {
+  .narrated-experience .masthead {
+    height: auto;
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    margin: 0 12px;
+    margin-left: calc(12px + var(--shixu-edge-left));
+    margin-right: calc(12px + var(--shixu-edge-right));
+  }
+
+  .narrated-experience .brand-group {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-gap: 10px;
+    padding-top: 3px;
+  }
+
+  .narrated-experience .brand { min-height: 44px; font-size: 19px; letter-spacing: 1px; }
+  .narrated-experience .brand svg { display: block; width: 17px; height: 17px; }
+
+  .narrated-experience .volume-switch,
+  .narrated-experience .header-actions {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-gap: 2px;
+  }
+
+  .narrated-experience .volume-pill {
+    min-height: 44px;
+    padding: 4px 5px;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  .narrated-experience .vol-prefix { display: inline; }
+  .narrated-experience .header-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .narrated-experience .header-actions button {
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .narrated-experience .header-actions .icon-button { width: 100%; min-height: 44px; }
+
+  .narrated-experience .map-viewport { order: 0; flex: 1 0 210px; min-height: 210px; }
+  .narrated-experience .map-viewport .history-map { top: 0; right: 0; bottom: 0; left: 0; }
+  .narrated-experience .map-tools { top: 4px; right: 8px; }
+  .narrated-experience .map-tools button { min-height: 44px; min-width: 44px; height: auto; }
+
+  .narrated-experience .stage > .minitool-subtitles {
+    order: 1;
+    flex: 0 0 auto;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--ui-line-soft);
+    background: var(--ui-panel);
+  }
+
+  .narrated-experience .story:not(.lesson-story) {
+    order: 2;
+    left: auto;
+    top: auto;
+    margin: 8px 12px 10px;
+  }
+
+  .narrated-experience .story:not(.lesson-story) .scene-summary { font-size: 14px; }
+  .narrated-experience .story h1 { overflow-wrap: break-word; }
+  .narrated-experience .hero-start-cta { display: none; }
+  .details-trigger-compact,
+  .narrated-experience .story:not(.lesson-story) .beat-navigation button { min-height: 44px; }
+
+  .narrated-experience .player {
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-left: calc(10px + var(--shixu-edge-left));
+    padding-right: calc(10px + var(--shixu-edge-right));
+    padding-bottom: calc(6px + var(--shixu-edge-bottom));
+  }
+
+  .narrated-experience .player .timeline-track,
+  .narrated-experience .player .timeline-track input { height: 36px; }
+  .narrated-experience .player .timeline-track::before,
+  .narrated-experience .player .timeline-fill { top: 17px; }
+
+  .narrated-experience .playback-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-gap: 0;
+    padding-top: 0;
+  }
+
+  .narrated-experience .transport { gap: 0; }
+  .narrated-experience .transport > * + *, .narrated-experience .transport-secondary > * + * { margin-left: 0; }
+  .narrated-experience .playback-time { justify-self: center; white-space: nowrap; font-size: 11px; }
+  .narrated-experience .transport-secondary { grid-column: auto; overflow: visible; gap: 0; }
+  .narrated-experience .transport-secondary .narration-toggle {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 3px 2px;
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1;
+  }
+
+  .narrated-experience .transport-secondary .rate-cycle-btn { display: none; }
+  .reading-dialog, .reading-dialog.wide-dialog { width: 100%; max-width: none; }
+  .reading-dialog .dialog-content { padding-left: 14px; padding-right: 14px; }
+  .reading-dialog .dialog-top button { min-width: 44px; min-height: 44px; }
+  .reading-dialog .question-option { min-height: 44px; }
+}
+
+@media (max-width: 760px) and (max-height: 650px) {
+  .narrated-experience .map-viewport { flex-basis: 158px; min-height: 158px; }
+  .narrated-experience .story:not(.lesson-story) .year { font-size: 24px; }
+}
+
+@supports not (height: 100dvh) {
+  .experience { height: var(--minitool-height, 100vh); }
+  .history-map, .scene-ticks { top: 0; right: 0; bottom: 0; left: 0; }
+  .reading-dialog {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: 100%;
+    max-width: 590px;
+    height: var(--minitool-height, 100vh);
+  }
+  .transport > * + *, .transport-secondary > * + *, .header-actions > * + * { margin-left: 5px; }
+  .player { padding-right: 14px; padding-bottom: 12px; padding-left: 14px; }
+  @media (max-width: 760px) {
+    .experience { min-height: var(--minitool-height, 100vh); height: auto; }
+  }
+}

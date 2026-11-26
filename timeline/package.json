@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/prepare-sites-build.mjs",
+    "build:minitool": "vite build --config vite.minitool.config.mjs && node scripts/package-minitool.mjs",
     "build:pages": "npm run build && node scripts/prepare-pages-build.mjs",
     "preview": "vite preview",
     "audio:timeline": "node scripts/render-timeline-audio.mjs",

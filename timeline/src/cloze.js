@@ -165,10 +165,12 @@ export function buildClozeSegments(text, explicitTerms = null) {
   let blankCount = 0;
   const maxBlanks = explicitTerms?.length ? explicitTerms.length : 4;
 
-  for (const match of source.matchAll(pattern)) {
-    if (blankCount >= maxBlanks) break;
+  const matcher = new RegExp(pattern);
+  let match;
+  while (blankCount < maxBlanks && (match = matcher.exec(source))) {
     const start = match.index;
     const token = match[0];
+    if (!token) break;
     if (start < cursor) continue;
     // Avoid blanking out almost the entire string when text is very short.
     if (!explicitTerms && token.length >= source.length * 0.85) continue;
