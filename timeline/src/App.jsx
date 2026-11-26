@@ -18,10 +18,8 @@ import {
   Flag,
   GithubLogo,
   Headphones,
-  Image,
   List,
   MagnifyingGlass,
-  MapPin,
   Minus,
   Moon,
   Pause,
@@ -30,7 +28,6 @@ import {
   Repeat,
   Scales,
   Scroll,
-  ShareNetwork,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -61,7 +58,7 @@ import {
   writeSfxPreference,
 } from './foley.js';
 
-const CausalLesson = isMiniTool ? null : lazy(() =>
+const CausalLesson = lazy(() =>
   import('./CausalLesson.jsx').then((m) => ({ default: m.CausalLesson })),
 );
 const ConfusionCompare = lazy(() =>
@@ -84,23 +81,7 @@ import {
 } from './playlist.js';
 import { REPO } from './repo.js';
 import { sitePath } from './site-path.js';
-import {
-  commentWithCard,
-  getMiniToolCapabilities,
-  getStorage,
-  isMiniTool,
-  loadJson,
-  postCardAsNote,
-  readInitialSnapshot,
-  requestLocation,
-  saveCardToAlbum,
-  setKeepScreenOn,
-  shareMiniToolCard,
-  shareMiniToolImage,
-  triggerHaptic,
-} from './platform.js';
-import { findNearestEvents } from './minitool/nearby.js';
-import { CardShareSheet } from './minitool/CardShareSheet.jsx';
+import { getStorage, loadJson } from './platform.js';
 import { observeMediaQuery } from './media-query.js';
 import { beatAt } from './stories.js';
 import {
@@ -209,12 +190,7 @@ function HistoryExperience({
   onConsumePendingNav,
   externalNotice,
   onClearExternalNotice,
-  initialSnapshot = null,
 }) {
-  const capabilities = useMemo(() => (isMiniTool ? getMiniToolCapabilities() : {}), []);
-  const canGenerateCard =
-    isMiniTool &&
-    Boolean(capabilities.saveImage || capabilities.postNote || capabilities.share || capabilities.comment);
   const { data, events, stories, fallbackCues, meta } = bundle;
   const allEvents = useMemo(() => {
     const modernEvs = allBundles.modern?.events || [];
@@ -239,7 +215,7 @@ function HistoryExperience({
   const allEventIds = useMemo(() => new Set(allEvents.map((e) => e.id)), [allEvents]);
 
   const initialSearch = new URLSearchParams(location.search);
-  const initialId = initialSearch.get('event') || initialSnapshot?.event || events[0].id;
+  const initialId = initialSearch.get('event') || events[0].id;
   const initialPanelParam = initialSearch.get('panel');
   const initialChapterParam = initialSearch.get('chapter');
   const initialPanel =
@@ -271,17 +247,8 @@ function HistoryExperience({
   const [overview, setOverview] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [panel, setPanel] = useState(initialPanel);
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [dirFiltersOpen, setDirFiltersOpen] = useState(false);
-  const [cardSpec, setCardSpec] = useState(null);
-  const [nearbyState, setNearbyState] = useState({
-    loading: false,
-    items: [],
-    error: '',
-    queried: false,
-  });
-  const preferencesTrigger = useRef(null);
   const [detailId, setDetailId] = useState(events[initialIndex].id);
   const [detailHistory, setDetailHistory] = useState([]);
   const [detailTab, setDetailTab] = useState('summary');
@@ -437,7 +404,7 @@ function HistoryExperience({
     playing,
     rate,
     onNotice: setNotice,
-    manifestUrl: isMiniTool ? null : meta.audioManifestUrl,
+    manifestUrl: meta.audioManifestUrl,
   });
   const captions = narration.manifest?.cues || fallbackCues;
   const [captionIndex, setCaptionIndex] = useState(-1);
@@ -492,7 +459,7 @@ function HistoryExperience({
         if (restored.error) setNotice(restored.error);
       })
       .catch((err) => {
-        setExamError(isMiniTool ? '包内题库暂时无法载入，请重试。' : (err.message || '真题库暂时加载失败'));
+        setExamError(err.message || '真题库暂时加载失败');
       })
       .finally(() => {
         setExamLoading(false);
@@ -509,9 +476,7 @@ function HistoryExperience({
     const saved = writeStudyState(next);
     setStudyState(next);
     if (!saved) {
-      setNotice(isMiniTool
-        ? '小工具暂时无法保存，本次学习记录在关闭后可能丢失。'
-        : '当前浏览器无法写入本地存储（如隐私模式或空间已满），刷新后进度可能无法保留。');
+      setNotice('当前浏览器无法写入本地存储（如隐私模式或空间已满），刷新后进度可能无法保留。');
     }
     return next;
   }, []);
@@ -521,12 +486,9 @@ function HistoryExperience({
       const next = recordQuestionAttempt(studyStateRef.current, question, answer, opts);
       persistStudy(next);
       const last = next.attempts[next.attempts.length - 1];
-      if (isMiniTool && capabilities.vibrate && !reduceMotion) {
-        triggerHaptic(last?.correct ? 'light' : 'medium');
-      }
       return last || null;
     },
-    [persistStudy, capabilities.vibrate, reduceMotion],
+    [persistStudy],
   );
 
   const handleSetMastery = useCallback(
@@ -534,15 +496,11 @@ function HistoryExperience({
       const prev = studyStateRef.current;
       const nextLevel = prev.mastery[eventId]?.level === level ? null : level;
       persistStudy(setNodeMastery(prev, eventId, nextLevel));
-      if (isMiniTool && capabilities.vibrate && !reduceMotion) {
-        triggerHaptic('light');
-      }
     },
-    [persistStudy, capabilities.vibrate, reduceMotion],
+    [persistStudy],
   );
 
   const handleExportBackup = useCallback(() => {
-    if (isMiniTool) return;
     const content = exportStudyBackup(studyStateRef.current);
     const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -713,9 +671,6 @@ function HistoryExperience({
   const step = useCallback(
     (delta) => {
       markManualChapterJump();
-      if (isMiniTool && capabilities.vibrate && !reduceMotion) {
-        triggerHaptic('light');
-      }
       if (isQueued) {
         const target =
           delta > 0
@@ -741,7 +696,7 @@ function HistoryExperience({
       const i = Math.max(0, Math.min(events.length - 1, indexRef.current + delta));
       seek(starts[i]);
     },
-    [isQueued, playlist, loopMode, starts, events, seek, markManualChapterJump, capabilities.vibrate, reduceMotion],
+    [isQueued, playlist, loopMode, starts, events, seek, markManualChapterJump],
   );
 
   const toggle = useCallback(() => {
@@ -881,10 +836,10 @@ function HistoryExperience({
     setStageView('cinema');
   }, [scene.id]);
 
-  // Auto-scroll active event into view when Directory opens (keep nearby card visible at top on MiniTool).
+  // Auto-scroll active event into view when Directory opens.
   useEffect(() => {
     if (panel !== 'directory') return undefined;
-    if ((isMiniTool && capabilities.location) || indexRef.current < 4) {
+    if (indexRef.current < 4) {
       if (dialogRef.current) dialogRef.current.scrollTop = 0;
       return undefined;
     }
@@ -892,7 +847,7 @@ function HistoryExperience({
       directoryListRef.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
     }, 30);
     return () => window.clearTimeout(timer);
-  }, [panel, capabilities.location]);
+  }, [panel]);
 
   // Sync clock, index, URL, and document title when switching volumes or fulfilling a cross-volume jump.
   useEffect(() => {
@@ -1038,7 +993,7 @@ function HistoryExperience({
 
   // Media Session integration for lock-screen / headphone controls in Walkman & normal playback
   useEffect(() => {
-    if (isMiniTool || !('mediaSession' in navigator)) return;
+    if (!('mediaSession' in navigator)) return;
     try {
       if (typeof MediaMetadata !== 'undefined') {
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -1061,7 +1016,7 @@ function HistoryExperience({
   }, [scene, playing, playlistKind, data.chapters, step]);
 
   const canFullscreen = Boolean(
-    !isMiniTool && typeof document !== 'undefined' &&
+    typeof document !== 'undefined' &&
       document.documentElement?.requestFullscreen &&
       !window.matchMedia?.('(max-width: 760px)')?.matches,
   );
@@ -1086,107 +1041,6 @@ function HistoryExperience({
     wasPlayingBeforePanelRef.current = false;
     jumpedInPanelRef.current = false;
   }, []);
-
-  useEffect(() => {
-    if (!isMiniTool || !capabilities.keepScreenOn) return undefined;
-    const syncKeepScreenOn = () => {
-      setKeepScreenOn(playing && !document.hidden);
-    };
-    syncKeepScreenOn();
-    document.addEventListener('visibilitychange', syncKeepScreenOn);
-    return () => {
-      document.removeEventListener('visibilitychange', syncKeepScreenOn);
-      setKeepScreenOn(false);
-    };
-  }, [capabilities.keepScreenOn, playing]);
-
-  const snapshotAppliedRef = useRef(false);
-  useEffect(() => {
-    if (!isMiniTool || !initialSnapshot || snapshotAppliedRef.current) return;
-    if (examLoading) return;
-    if (initialSnapshot.panel === 'detail' && initialSnapshot.event) {
-      if (!allEventIds.has(initialSnapshot.event) && (!allBundles.modern || !allBundles.prc)) return;
-      snapshotAppliedRef.current = true;
-      if (allEventIds.has(initialSnapshot.event)) {
-        selectEvent(initialSnapshot.event, true);
-        setDetailId(initialSnapshot.event);
-        setDetailTab('summary');
-        openPanel('detail');
-      }
-      return;
-    }
-    if (initialSnapshot.panel === 'compare') {
-      if (!allBundles.modern || !allBundles.prc) return;
-      snapshotAppliedRef.current = true;
-      setCompareState((prev) => ({
-        mode: 'preset',
-        scope: 'all',
-        setId: initialSnapshot.setId || prev?.setId || CONFUSION_SETS[0].id,
-        pair: prev?.pair || ['land-74', 'land-75'],
-        evoSteps: prev?.evoSteps || {},
-      }));
-      openPanel('compare');
-      return;
-    }
-    if (initialSnapshot.panel === 'exam') {
-      if (!allBundles.modern || !allBundles.prc) return;
-      snapshotAppliedRef.current = true;
-      if (initialSnapshot.questionId) {
-        setExamState((prev) => ({
-          ...(prev || {}),
-          view: 'chapters',
-          volFilter: 'all',
-          chapter: 'all',
-          activeId: initialSnapshot.questionId,
-        }));
-      }
-      openPanel('exam');
-      return;
-    }
-    snapshotAppliedRef.current = true;
-  }, [
-    initialSnapshot,
-    examLoading,
-    allEventIds,
-    allBundles.modern,
-    allBundles.prc,
-    selectEvent,
-    openPanel,
-  ]);
-
-  const handleFindNearby = useCallback(async () => {
-    if (!isMiniTool || !capabilities.location) return;
-    setNearbyState((prev) => ({ ...prev, loading: true, error: '' }));
-    try {
-      const res = await requestLocation();
-      if (!res?.ok) {
-        setNearbyState({
-          loading: false,
-          items: [],
-          error: res?.message || '未能获取当前位置，请检查定位权限后重试。',
-          queried: true,
-        });
-        return;
-      }
-      const nearest = findNearestEvents(allEvents, res, { limit: 3 });
-      if (capabilities.vibrate && !reduceMotion) {
-        triggerHaptic('light');
-      }
-      setNearbyState({
-        loading: false,
-        items: nearest,
-        error: nearest.length ? '' : '暂未匹配到带有地理坐标的历史现场。',
-        queried: true,
-      });
-    } catch {
-      setNearbyState({
-        loading: false,
-        items: [],
-        error: '定位查找暂时不可用，请稍后重试。',
-        queried: true,
-      });
-    }
-  }, [capabilities.location, capabilities.vibrate, reduceMotion, allEvents]);
 
   const openDetails = (id = scene.id, tab = 'summary', { pushHistory = false } = {}) => {
     if (pushHistory && panel === 'detail' && id !== detailId) {
@@ -1219,11 +1073,7 @@ function HistoryExperience({
     openPanel('compare');
   };
   const openExam = () => openPanel('exam');
-  const closePreferences = useCallback(() => {
-    setPreferencesOpen(false);
-    requestAnimationFrame(() => preferencesTrigger.current?.focus());
-  }, []);
-  const full = isMiniTool ? undefined : async () => {
+  const full = async () => {
     document.getElementById('player-prefs-popover')?.hidePopover?.();
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -1235,10 +1085,6 @@ function HistoryExperience({
 
   useEffect(() => {
     const handler = (e) => {
-      if (preferencesOpen) {
-        if (e.key === 'Escape') closePreferences();
-        return;
-      }
       if (
         dialogRef.current?.open ||
         /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) ||
@@ -1261,7 +1107,7 @@ function HistoryExperience({
         e.preventDefault();
         step(-1);
       }
-      if (!isMiniTool && (e.key === 'm' || e.key === 'M') && !isInteractiveTarget) {
+      if ((e.key === 'm' || e.key === 'M') && !isInteractiveTarget) {
         e.preventDefault();
         narration.toggleVoice();
       }
@@ -1304,7 +1150,7 @@ function HistoryExperience({
       document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('fullscreenchange', fs);
     };
-  }, [toggle, step, backgroundAudio, playing, narration, total, starts, paintTime, canFullscreen, preferencesOpen, closePreferences]);
+  }, [toggle, step, backgroundAudio, playing, narration, total, starts, paintTime, canFullscreen]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -1434,7 +1280,7 @@ function HistoryExperience({
   const detailAllRevealed =
     clozeMasked && detailAllBlankKeys.length > 0 && detailAllBlankKeys.every((k) => clozeRevealed[k]);
   const subtitles = narration.captionsVisible && activeCaption && (hasStartedPlayback || playing || clock.current.time > 0.2) && (
-    <div className={isMiniTool ? 'minitool-subtitles' : 'narration-subtitles'} aria-label="同步字幕">
+    <div className="narration-subtitles" aria-label="同步字幕">
       <p key={activeCaption.text}>{activeCaption.text}</p>
     </div>
   );
@@ -1482,7 +1328,7 @@ function HistoryExperience({
           <span>{isQueued ? '专题循环' : '单章循环'}</span>
           <em>{loopMode ? '已开' : '已关'}</em>
         </button>
-        {!isMiniTool && <button
+        <button
           type="button"
           className={`prefs-row ${backgroundAudio ? 'is-active' : ''}`}
           aria-pressed={backgroundAudio}
@@ -1491,7 +1337,7 @@ function HistoryExperience({
           <Headphones size={17} />
           <span>随身听（后台播音）</span>
           <em>{backgroundAudio ? '已开' : '已关'}</em>
-        </button>}
+        </button>
         <button
           type="button"
           className={`prefs-row prefs-theme-row ${theme === 'dark' ? 'is-active' : ''}`}
@@ -1507,8 +1353,7 @@ function HistoryExperience({
         <button
           type="button"
           onClick={() => {
-            if (isMiniTool) closePreferences();
-            else document.getElementById('player-prefs-popover')?.hidePopover?.();
+            document.getElementById('player-prefs-popover')?.hidePopover?.();
             setPlaylistMeta({ kind: 'all', label: '', ids: null });
             setHasStartedPlayback(true);
             seek(0, false);
@@ -1518,24 +1363,6 @@ function HistoryExperience({
           <ArrowCounterClockwise size={15} />
           <span>从头播放本篇</span>
         </button>
-        {isMiniTool && capabilities.share && (
-          <button
-            type="button"
-            onClick={async () => {
-              closePreferences();
-              const res = await shareMiniToolCard();
-              if (res?.ok && capabilities.vibrate && !reduceMotion) {
-                triggerHaptic('light');
-              }
-              if (res?.message) {
-                setNotice(res.message);
-              }
-            }}
-          >
-            <ShareNetwork size={15} />
-            <span>分享给研友</span>
-          </button>
-        )}
         {canFullscreen && (
           <button type="button" onClick={full}>
             <ArrowsOut size={15} />
@@ -1543,7 +1370,7 @@ function HistoryExperience({
           </button>
         )}
       </div>
-      {!isMiniTool && <div className="prefs-footer">
+      <div className="prefs-footer">
         <button
           type="button"
           onClick={() => {
@@ -1577,8 +1404,8 @@ function HistoryExperience({
             }
           }}
         />
-      </div>}
-      {!isMiniTool && <div className="prefs-footer prefs-footer-links">
+      </div>
+      <div className="prefs-footer prefs-footer-links">
         <a href={`./?lesson=road&fromVol=${volumeId}&fromEvent=${scene.id}`}>
           <span>打开 90 秒互动精讲</span>
           <ArrowUpRight size={14} />
@@ -1595,7 +1422,7 @@ function HistoryExperience({
             <ArrowUpRight size={14} aria-hidden="true" />
           </a>
         )}
-      </div>}
+      </div>
     </>
   );
 
@@ -1610,7 +1437,7 @@ function HistoryExperience({
         }
       }}
     >
-      {!isMiniTool && <audio
+      <audio
         ref={narration.audioRef}
         className="narration-audio"
         src={narration.manifest?.audio}
@@ -1644,10 +1471,10 @@ function HistoryExperience({
         {narration.manifest && (
           <track kind="captions" src={narration.manifest.captions} srcLang="zh-CN" label="简体中文字幕" />
         )}
-      </audio>}
+      </audio>
 
       <header className="masthead">
-        <a className="brand" href={isMiniTool ? './index.html' : './'} aria-label="史序首页">
+        <a className="brand" href="./" aria-label="史序首页">
           <Compass weight="light" size={22} aria-hidden="true" />
           <span>史序</span>
           <i />
@@ -1931,11 +1758,10 @@ function HistoryExperience({
           </div>
         )}
 
-        {!isMiniTool && !isCompactViewport && subtitles}
+        {!isCompactViewport && subtitles}
       </section>
 
       <footer className="player">
-        {isMiniTool && !isCompactViewport && subtitles}
         {(isQueued || loopMode || backgroundAudio) && (
           <div className="playlist-bar" role="status">
             <span className="playlist-status-pills">
@@ -2014,7 +1840,7 @@ function HistoryExperience({
           />
         </div>
 
-        <div className={`playback-row ${!isMiniTool ? 'has-voice-toggle' : ''}`}>
+        <div className="playback-row has-voice-toggle">
           <div className="transport">
             <button
               type="button"
@@ -2060,7 +1886,7 @@ function HistoryExperience({
             <span>{formatClock(isQueued ? playlistTotalSeconds : total)}</span>
           </div>
           <div className="transport-secondary">
-            {!isMiniTool && <button
+            <button
               type="button"
               className={`narration-toggle ${narration.voice ? 'is-active' : ''}`}
               aria-label={narration.voice ? '关闭配音' : '开启配音'}
@@ -2086,7 +1912,7 @@ function HistoryExperience({
                     ? 'AI配音'
                     : '配音'}
               </span>
-            </button>}
+            </button>
             <button
               type="button"
               className={`narration-toggle ${narration.captionsVisible ? 'is-active' : ''}`}
@@ -2103,15 +1929,10 @@ function HistoryExperience({
               className={`narration-toggle prefs-trigger ${
                 rate !== 1 || loopMode || backgroundAudio ? 'has-active-pref' : ''
               }`}
-              ref={isMiniTool ? preferencesTrigger : undefined}
-              popoverTarget={isMiniTool ? undefined : 'player-prefs-popover'}
-              onClick={isMiniTool ? () => {
-                setMoreOpen(false);
-                setPlaying(false);
-                setPreferencesOpen(true);
-              } : () => setMoreOpen(false)}
+              popoverTarget="player-prefs-popover"
+              onClick={() => setMoreOpen(false)}
               aria-label="播放设置与更多工具"
-              title={isMiniTool ? '倍速、循环与音效' : '倍速、循环、音效、随身听与备份'}
+              title="倍速、循环、音效、随身听与备份"
             >
               <SlidersHorizontal size={18} />
               <span>设置</span>
@@ -2133,11 +1954,9 @@ function HistoryExperience({
           </div>
         </div>
 
-        {!isMiniTool && (
-          <div id="player-prefs-popover" popover="auto" className="prefs-popover" aria-label="播放设置">
-            {preferenceControls}
-          </div>
-        )}
+        <div id="player-prefs-popover" popover="auto" className="prefs-popover" aria-label="播放设置">
+          {preferenceControls}
+        </div>
 
         {narration.voice && playing && narration.waiting && (
           <span className="narration-waiting" role="status">
@@ -2217,9 +2036,6 @@ function HistoryExperience({
                 disabled={disabledInQueue}
                 style={{ width: `${(((chapterStarts[i + 1]?.time || total) - c.time) / total) * 100}%` }}
                 onClick={() => {
-                  if (isMiniTool && capabilities.vibrate && !reduceMotion) {
-                    triggerHaptic('light');
-                  }
                   markManualChapterJump();
                   if (isQueued) {
                     if (firstInQueue !== undefined) seek(starts[firstInQueue]);
@@ -2235,17 +2051,6 @@ function HistoryExperience({
           })}
         </div>
       </footer>
-
-      <ModalSheet
-        open={isMiniTool && preferencesOpen}
-        onClose={closePreferences}
-        title="播放设置"
-        titleId="minitool-prefs-title"
-        closeLabel="关闭播放设置"
-        className="minitool-prefs-sheet"
-      >
-        {preferenceControls}
-      </ModalSheet>
 
       <dialog
         ref={dialogRef}
@@ -2281,7 +2086,6 @@ function HistoryExperience({
                 onInspectMap={inspectOnMap}
                 compareState={compareState}
                 onCompareStateChange={setCompareState}
-                onOpenCompareCard={canGenerateCard ? setCardSpec : undefined}
               />
             </Suspense>
           )}
@@ -2298,15 +2102,14 @@ function HistoryExperience({
                 studyState={studyState}
                 onRecordAttempt={handleRecordAttempt}
                 onInspectMap={inspectOnMap}
-                onExportBackup={isMiniTool ? undefined : handleExportBackup}
-                onImportBackup={isMiniTool ? undefined : handleImportBackup}
+                onExportBackup={handleExportBackup}
+                onImportBackup={handleImportBackup}
                 onResetStudy={handleResetStudy}
                 onRetryExam={loadExamQuestions}
                 examState={examState}
                 onExamStateChange={setExamState}
                 submittedByQuestion={examSubmitted}
                 onSubmittedChange={setExamSubmitted}
-                onOpenReportCard={canGenerateCard ? setCardSpec : undefined}
               />
             </Suspense>
           )}
@@ -2315,60 +2118,13 @@ function HistoryExperience({
             <>
               <h2 id="dialog-title">史事目录</h2>
               <div className="directory-featured">
-                {!isMiniTool && <a className="directory-sample-card" href={`./?lesson=road&fromVol=${volumeId}&fromEvent=${scene.id}`}>
+                <a className="directory-sample-card" href={`./?lesson=road&fromVol=${volumeId}&fromEvent=${scene.id}`}>
                   <div>
                     <strong>道路与建军 · 90 秒互动精讲</strong>
                     <span>秋收起义 → 三湾改编 → 古田会议，含决策判断与章末复原</span>
                   </div>
                   <ArrowUpRight size={17} />
-                </a>}
-                {isMiniTool && capabilities.location && (
-                  <section className="minitool-nearby-card" aria-label="离我最近的历史现场">
-                    <div className="minitool-nearby-head">
-                      <div className="minitool-nearby-title">
-                        <MapPin size={15} />
-                        <span>离我最近的历史现场</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="minitool-nearby-btn"
-                        disabled={nearbyState.loading}
-                        onClick={handleFindNearby}
-                      >
-                        {nearbyState.loading ? '定位中…' : nearbyState.queried ? '重新定位' : '定位查找'}
-                      </button>
-                    </div>
-                    {nearbyState.error && (
-                      <p className="minitool-nearby-status" role="status">
-                        {nearbyState.error}
-                      </p>
-                    )}
-                    {nearbyState.items.length > 0 && (
-                      <div className="minitool-nearby-list">
-                        {nearbyState.items.map((item) => (
-                          <button
-                            key={item.event.id}
-                            type="button"
-                            className="minitool-nearby-item"
-                            onClick={() =>
-                              inspectOnMap(item.event.id, {
-                                panel: 'directory',
-                                label: '返回目录',
-                              })
-                            }
-                          >
-                            <span className="minitool-nearby-year">{item.event.year}</span>
-                            <span className="minitool-nearby-info">
-                              <strong>{item.event.title}</strong>
-                              <small>{item.event.location}</small>
-                            </span>
-                            <span className="minitool-nearby-dist">{item.distanceLabel}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                )}
+                </a>
                 <div className="directory-spotlight-row" aria-label="精选视觉特写与演化">
                   {PILOT_STAGE_LIST.map((item) => (
                     <button
@@ -2782,9 +2538,7 @@ function HistoryExperience({
                   {allStories[detail.id]?.sources?.length > 0 && (
                     <div className="animation-sources">
                       <h3>动画史料</h3>
-                      {allStories[detail.id].sources.map((source) => isMiniTool ? (
-                        <p key={source.title}>{source.title}</p>
-                      ) : (
+                      {allStories[detail.id].sources.map((source) => (
                         <a key={source.url} href={source.url} target="_blank" rel="noreferrer">
                           {source.title}
                           <ArrowUpRight size={14} />
@@ -2823,31 +2577,6 @@ function HistoryExperience({
                 </>
               )}
 
-              {canGenerateCard && (
-                <button
-                  type="button"
-                  className="minitool-card-trigger minitool-detail-card-btn"
-                  onClick={() => {
-                    const detailVolId = volumeIdForEvent(detail.id);
-                    const detailBundle = allBundles[detailVolId] || bundle;
-                    const chapterTitle =
-                      detailBundle?.chapters?.[detail.chapter]?.title ||
-                      data.chapters?.[detail.chapter]?.title ||
-                      '';
-                    setCardSpec({
-                      kind: 'node',
-                      event: detail,
-                      volumeId: detailVolId,
-                      chapterTitle,
-                      masteryLevel: studyState.mastery[detail.id]?.level || null,
-                    });
-                  }}
-                >
-                  <Image size={16} />
-                  <span>生成档案卡</span>
-                </button>
-              )}
-
               <button
                 type="button"
                 className="jump-button"
@@ -2867,25 +2596,6 @@ function HistoryExperience({
             </>
           )}
 
-          {isMiniTool && (
-            <CardShareSheet
-              open={Boolean(cardSpec)}
-              onClose={() => setCardSpec(null)}
-              spec={cardSpec}
-              theme={theme}
-              capabilities={capabilities}
-              actions={{
-                saveCardToAlbum,
-                shareMiniToolImage,
-                postCardAsNote,
-                commentWithCard,
-                triggerHaptic: (type) => {
-                  if (capabilities.vibrate && !reduceMotion) triggerHaptic(type);
-                },
-              }}
-              onNotify={(msg) => msg && setNotice(msg)}
-            />
-          )}
         </div>
       </dialog>
 
@@ -2921,11 +2631,10 @@ function HistoryExperience({
 
 export function App() {
   const params = new URLSearchParams(location.search);
-  const isLesson = !isMiniTool && params.get('lesson') === 'road';
-  const snapshot = useMemo(() => (isMiniTool ? readInitialSnapshot() : null), []);
-  const initialEvent = params.get('event') || snapshot?.event || null;
+  const isLesson = params.get('lesson') === 'road';
+  const initialEvent = params.get('event') || null;
   const initialVol = normalizeVolumeId(
-    params.get('vol') || snapshot?.vol || (initialEvent?.startsWith('prc-') ? 'prc' : DEFAULT_VOLUME_ID),
+    params.get('vol') || (initialEvent?.startsWith('prc-') ? 'prc' : DEFAULT_VOLUME_ID),
   );
 
   const [geography, setGeography] = useState(null);
@@ -2961,7 +2670,7 @@ export function App() {
         }
       })
       .catch(() => {
-        if (alive) setError(isMiniTool ? '包内地图或史料加载失败，请重新打开。' : '网络波动或资源加载中断，请稍后重试。');
+        if (alive) setError('网络波动或资源加载中断，请稍后重试。');
       });
 
     return () => {
@@ -2986,13 +2695,6 @@ export function App() {
       .finally(() => {
         setSwitchingVolume((cur) => (cur === id ? null : cur));
       });
-  }, []);
-
-  useEffect(() => {
-    if (!isMiniTool) return;
-    const onError = () => setSwitchNotice('小工具暂时无法保存，本次学习记录在关闭后可能丢失。');
-    window.addEventListener('shixu-storage-error', onError);
-    return () => window.removeEventListener('shixu-storage-error', onError);
   }, []);
 
   const consumePendingNav = useCallback(() => setPendingNav(null), []);
@@ -3022,7 +2724,7 @@ export function App() {
     );
   }
 
-  return !isMiniTool && isLesson ? (
+  return isLesson ? (
     <Suspense
       fallback={
         <main className="load-screen">
@@ -3046,7 +2748,6 @@ export function App() {
       onConsumePendingNav={consumePendingNav}
       externalNotice={switchNotice}
       onClearExternalNotice={clearSwitchNotice}
-      initialSnapshot={snapshot}
     />
   );
 }

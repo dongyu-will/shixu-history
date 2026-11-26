@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Eye, EyeSlash, Image, MagnifyingGlass, Swap } from '@phosphor-icons/react';
+import { Eye, EyeSlash, MagnifyingGlass, Swap } from '@phosphor-icons/react';
 import { ClozeText } from './ClozeText.jsx';
 import { EvolutionStage } from './EvolutionStage.jsx';
 import { FilterSheet, handleTablistKeyDown } from './SheetChrome.jsx';
@@ -44,7 +44,6 @@ export function ConfusionCompare({
   initialPair = ['land-74', 'land-75'],
   compareState = null,
   onCompareStateChange = null,
-  onOpenCompareCard = null,
 }) {
   const eventById = useMemo(() => Object.fromEntries(events.map((e) => [e.id, e])), [events]);
   const [localState, setLocalState] = useState(() => ({
@@ -294,26 +293,6 @@ export function ConfusionCompare({
           <div className="set-intro" role="tabpanel" aria-labelledby={`compare-set-${activeSet.id}`}>
             <div className="set-intro-head">
               <h3>{activeSet.title}</h3>
-              {onOpenCompareCard && (
-                <button
-                  type="button"
-                  className="minitool-card-trigger"
-                  onClick={() =>
-                    onOpenCompareCard({
-                      kind: 'compare',
-                      set: activeSet,
-                      items: activeSet.items.map((item) => ({
-                        cue: item.cue,
-                        title: item.event.title,
-                        diff: item.diff,
-                      })),
-                    })
-                  }
-                >
-                  <Image size={15} />
-                  <span>速记卡</span>
-                </button>
-              )}
             </div>
             <p>{activeSet.subtitle}</p>
           </div>

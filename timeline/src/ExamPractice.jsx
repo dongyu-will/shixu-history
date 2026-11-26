@@ -7,7 +7,6 @@ import {
   DownloadSimple,
   Eye,
   EyeSlash,
-  Image,
   Trash,
   UploadSimple,
   WarningCircle,
@@ -61,7 +60,6 @@ export function ExamPractice({
   onSubmittedChange = null,
   examState: controlledExamState = null,
   onExamStateChange = null,
-  onOpenReportCard = null,
 }) {
   const eventById = useMemo(() => Object.fromEntries(events.map((e) => [e.id, e])), [events]);
   const dueIds = useMemo(() => dueQuestionIds(studyState, questions), [studyState, questions]);
@@ -331,22 +329,6 @@ export function ExamPractice({
             <span>
               首次正确率 <strong>{stats.firstRate}%</strong>
             </span>
-          )}
-          {onOpenReportCard && (
-            <button
-              type="button"
-              className="minitool-card-trigger"
-              onClick={() =>
-                onOpenReportCard({
-                  kind: 'exam',
-                  stats: { ...stats, dueCount: dueIds.length },
-                  masteryCounts,
-                })
-              }
-            >
-              <Image size={15} />
-              <span>战报卡</span>
-            </button>
           )}
         </div>
       </div>

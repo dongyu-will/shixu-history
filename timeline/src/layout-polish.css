@@ -892,8 +892,7 @@
     background: color-mix(in srgb, var(--ui-bg) 88%, transparent);
   }
 
-  .narrated-experience .map-viewport .narration-subtitles,
-  .narrated-experience .map-viewport .minitool-subtitles {
+  .narrated-experience .map-viewport .narration-subtitles {
     position: absolute;
     left: 10px;
     right: 10px;
@@ -909,8 +908,7 @@
     border: 0;
   }
 
-  .narrated-experience .map-viewport .narration-subtitles p,
-  .narrated-experience .map-viewport .minitool-subtitles p {
+  .narrated-experience .map-viewport .narration-subtitles p {
     max-width: 100%;
     margin: 0;
     padding: 2px 8px;
@@ -931,8 +929,7 @@
       0 1px 2px var(--ui-bg);
   }
 
-  .narrated-experience .stage > .narration-subtitles,
-  .narrated-experience .stage > .minitool-subtitles {
+  .narrated-experience .stage > .narration-subtitles {
     position: relative;
     inset: auto;
     order: 1;
@@ -941,8 +938,7 @@
     padding: 0;
   }
 
-  .narrated-experience .stage > .narration-subtitles p,
-  .narrated-experience .stage > .minitool-subtitles p {
+  .narrated-experience .stage > .narration-subtitles p {
     border-radius: 0;
     border: 0;
     background: transparent;

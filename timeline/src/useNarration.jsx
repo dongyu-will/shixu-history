@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { savedPlaybackPreference as readWebPreference } from './narration.js';
+import { savedPlaybackPreference } from './narration.js';
 import { sitePath } from './site-path.js';
-import { getStorage, isMiniTool, loadJson } from './platform.js';
-
-const savedPlaybackPreference = isMiniTool
-  ? (key) => getStorage().getItem(key) !== 'false'
-  : readWebPreference;
+import { getStorage, loadJson } from './platform.js';
 
 /** One local audio track per volume, sampled by the map clock; no browser speech queues. */
 export function useNarration({clock,playing,rate,onNotice,manifestUrl='/audio/timeline-zh.json'}) {
@@ -45,7 +41,7 @@ export function useNarration({clock,playing,rate,onNotice,manifestUrl='/audio/ti
   useEffect(() => {
     try {
       const storage = getStorage();
-      if (!isMiniTool) storage?.setItem('shixu-voice', String(voice));
+      storage?.setItem('shixu-voice', String(voice));
       storage?.setItem('shixu-captions', String(captionsVisible));
     } catch {}
   }, [voice, captionsVisible]);

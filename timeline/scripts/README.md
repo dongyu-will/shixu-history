@@ -31,7 +31,6 @@ Offline data-extraction, exam-curation, voice-cloning/TTS audio rendering, ASR a
 
 ### Build, Packaging & Media Verification
 - `[prepare-geography.mjs:source,target]` — Top-level GeoJSON winding normalizer (no CLI flags or exports).
-- `[package-minitool.mjs:entryFiles]` — Top-level minitool archive builder (no CLI flags or exports) targeting `['app.js', 'index.html', 'style.css']`.
 - `[prepare-pages-build.mjs:SHIXU_MEDIA_ORIGIN,SHIXU_MEDIA_LAYOUT]` — Top-level Cloudflare Pages packager configured via `SHIXU_MEDIA_ORIGIN` (default `'https://media.example.com/shixu'`) and `SHIXU_MEDIA_LAYOUT` (`'hashed'` or `'flat'`, default `'hashed'`).
 - `[prepare-sites-build.mjs:index,worker,hosting]` — Top-level Sites build copier (no CLI flags or exports) staging `dist/client/index.html`, `worker/index.js`, and `.openai/hosting.json`.
 - `[package-server-release.mjs:SHIXU_DEPLOY_HOST,SHIXU_SITE_URL]` — Top-level release packager configured via `SHIXU_DEPLOY_HOST` (default `'app-server'`) and `SHIXU_SITE_URL` (default `'https://example.com/'`), emitting `release.json` (`{ version, id, createdAt, host, url, duration, events, cues, scriptHash, files, publicAudio, objects }`).
@@ -48,7 +47,6 @@ Offline data-extraction, exam-curation, voice-cloning/TTS audio rendering, ASR a
 - `[render-system-timeline-audio.mjs:25-26,42]` — Computes `tempo = Math.max(1, nativeDuration / (event.duration - 0.18 - 0.12 * (raw.length - 1)))` and throws if `tempo > 1.75` or `|audioDuration - globalSample / 44100| > 0.01`.
 - `[audit-cloned-voice.py:12,23-24,37-41,47-54]` / `[audit-cloned-context.py:9,19-25]` / `[audit-cloned-mandarin.py:11,24-26]` — Run offline local ASR (`WhisperModel('small', device='cpu', compute_type='int8', local_files_only=True)` or FunASR `paraformer`), enforce polarity token parity (`不`,`未`,`没有`,`只有`) and length/phonetic/text thresholds, and (in `audit-cloned-voice.py`) require `len(raw['events']) == expected_events` before completing without `--wait`.
 - `[prepare-geography.mjs:12-18]` — Reverses polygon rings when `geoArea` exceeds `2 * Math.PI` and throws `'Invalid geographic winding'` if final `geoArea(collection) > 2 * Math.PI`.
-- `[package-minitool.mjs:10-13,20]` — Asserts `dist/minitool` contains exact sorted files `['app.js', 'index.html', 'style.css']` and archive size `<= 10 * 1024 * 1024` bytes.
 - `[prepare-pages-build.mjs:11-14]` — Rejects `SHIXU_MEDIA_LAYOUT` values other than `'hashed'` or `'flat'`.
 - `[prepare-sites-build.mjs:12-14]` — Throws if `dist/client/index.html`, `worker/index.js`, or `.openai/hosting.json` is missing.
 - `[package-server-release.mjs:13-14,19-26]` — Packages an explicit file allowlist and derives release `id` from the first 20 hex chars of the SHA-256 of sorted file hashes.
@@ -64,7 +62,6 @@ Offline data-extraction, exam-curation, voice-cloning/TTS audio rendering, ASR a
 - `[render-system-timeline-audio.mjs:10-49]` — Creates and deletes a temp directory in `os.tmpdir()`, executes `/usr/bin/say`, `ffprobe`, and `ffmpeg`, and writes `public/audio/timeline-zh.{m4a,json,vtt}`.
 - `[audit-cloned-voice.py:11,19-20,43,46,51-52]` / `[audit-cloned-context.py:15-16,26-27]` / `[audit-cloned-mandarin.py:20,30-32]` — Run local Whisper/FunASR inference (plus `ffmpeg` concatenation in `audit-cloned-context.py`), write `audit-cache.json`/`audit.json`/`context-audit.json`/`mandarin-audit.json`/`audit-review.json`, and print JSON output.
 - `[prepare-geography.mjs:8,19-20]` — Reads `public/data/china.json`, writes `public/data/china-d3.json`, and logs feature count.
-- `[package-minitool.mjs:8,15-26]` — Copies `src/minitool/index.html` into `dist/minitool/`, runs `zip -q -X` in a temp directory, moves `dist/shixu-minitool.zip`, cleans temp directory, and logs size.
 - `[prepare-pages-build.mjs:25-81]` — Recreates `dist/pages`, copies static/data/caption assets from `dist/client`, writes `_redirects`, `_headers`, and `404.html`, and logs summary.
 - `[prepare-sites-build.mjs:16-21]` — Creates `dist/server` and `dist/.openai`, copies `worker/index.js` and `.openai/hosting.json`, and logs completion.
 - `[package-server-release.mjs:27-32]` — Writes `../output/server-releases/{id}/` (`site/`, `objects/`, `public-audio/<sha256>/`, `deploy/`, `release.json`) and logs JSON.

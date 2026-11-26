@@ -5,7 +5,7 @@
  */
 import { AUTHORED_STORIES, PLAYBACK_SECONDS, storyboardEvents } from './stories.js';
 import { fallbackCaptions } from './narration.js';
-import { getPackagedCues, isMiniTool, loadJson } from './platform.js';
+import { loadJson } from './platform.js';
 
 export const DEFAULT_VOLUME_ID = 'modern';
 export const VOLUME_ORDER = ['modern', 'prc'];
@@ -17,7 +17,7 @@ export const VOLUMES = {
     label: '中国近代史',
     range: '1840—1949',
     dataUrl: '/data/history.json',
-    audioManifestUrl: isMiniTool ? null : '/audio/timeline-zh.json',
+    audioManifestUrl: '/audio/timeline-zh.json',
     chapterOffset: 0,
     totalSeconds: PLAYBACK_SECONDS,
     hasAudioTrack: true,
@@ -30,7 +30,7 @@ export const VOLUMES = {
     label: '新中国史',
     range: '1949—新时代',
     dataUrl: '/data/history-prc.json',
-    audioManifestUrl: isMiniTool ? null : '/audio/timeline-prc-zh.json',
+    audioManifestUrl: '/audio/timeline-prc-zh.json',
     chapterOffset: 5,
     totalSeconds: 480,
     hasAudioTrack: true,
@@ -75,7 +75,7 @@ export async function loadVolumeBundle(volumeId) {
         events,
         chapters: raw.chapters.map((ch, idx) => ({ ...ch, volume: 'modern', localIndex: idx, globalIndex: idx })),
         stories: AUTHORED_STORIES,
-        fallbackCues: getPackagedCues(id) ?? fallbackCaptions(events),
+        fallbackCues: fallbackCaptions(events),
       };
     }
 
@@ -95,7 +95,7 @@ export async function loadVolumeBundle(volumeId) {
         globalIndex: meta.chapterOffset + idx,
       })),
       stories: PRC_STORIES,
-      fallbackCues: getPackagedCues(id) ?? prcFallbackCaptions(events),
+      fallbackCues: prcFallbackCaptions(events),
     };
   })();
 
