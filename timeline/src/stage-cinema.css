@@ -21,8 +21,6 @@
 
   /* Woodcut print inks (Night: lantern-lit crimson & antique gold) */
   --wc-sky-top: #0b1628;
-  --wc-sky-dawn: rgba(235, 168, 86, 0.46);
-  --wc-sky-mid: rgba(212, 92, 72, 0.26);
   --wc-gouge: rgba(232, 204, 152, 0.18);
   --wc-ray: rgba(244, 198, 108, 0.42);
   --wc-sun: rgba(244, 186, 94, 0.28);
@@ -54,8 +52,6 @@
 
   /* Woodcut print inks (Day: classic套色版画 crimson + ochre-gold on ivory) */
   --wc-sky-top: #e8e1d1;
-  --wc-sky-dawn: rgba(224, 166, 74, 0.52);
-  --wc-sky-mid: rgba(186, 68, 52, 0.24);
   --wc-gouge: rgba(48, 72, 102, 0.16);
   --wc-ray: rgba(169, 50, 40, 0.28);
   --wc-sun: rgba(214, 152, 62, 0.34);
@@ -113,14 +109,8 @@
 }
 
 /* -------------------------------------------------------------------------- */
-/* 2. Top-Right Pilot Showcase Popover & Mode Toggle                          */
+/* 2. Top-Right Stage Mode Toggle & Popover Transition Guard                  */
 /* -------------------------------------------------------------------------- */
-
-.map-tools .pilot-switcher-btn {
-  color: var(--cinema-cinnabar);
-  border-color: var(--ui-accent-line);
-  font-weight: 500;
-}
 
 .map-tools .stage-mode-btn.is-cinema {
   color: var(--ui-accent);
@@ -160,85 +150,6 @@
     opacity: 0;
     translate: 0 -8px;
   }
-}
-
-.pilot-popover-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 2px 4px 10px;
-  border-bottom: 1px solid var(--ui-line-soft);
-  margin-bottom: 8px;
-}
-
-.pilot-popover-head strong {
-  font-family: var(--font-serif);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ui-heading);
-}
-
-.pilot-popover-head span {
-  font-size: 10.5px;
-  color: var(--ui-dim);
-}
-
-.pilot-popover-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.pilot-popover-item {
-  width: 100%;
-  text-align: left;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 7px;
-  border: 1px solid transparent;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-
-.pilot-popover-item:hover {
-  background: var(--ui-hover);
-  border-color: var(--ui-line-soft);
-}
-
-.pilot-popover-item.is-active {
-  background: var(--cinema-cinnabar-wash);
-  border-color: var(--ui-accent-line);
-}
-
-.pilot-popover-item-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.pilot-popover-item-copy strong {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ui-heading);
-}
-
-.pilot-popover-item-copy small {
-  font-size: 10.5px;
-  color: var(--ui-muted);
-}
-
-.pilot-popover-tag {
-  flex-shrink: 0;
-  font-size: 10px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--ui-raised);
-  color: var(--ui-accent);
-  border: 1px solid var(--ui-line-soft);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1895,7 +1806,6 @@
   height: 100%;
   border-radius: 999px;
   background: var(--cinema-cinnabar);
-  transition: width 260ms var(--motion-ease-editorial, ease);
 }
 
 .evo-icon-btn,
@@ -2450,13 +2360,27 @@
 }
 
 @media (max-width: 760px) {
-  .stage-cinema {
-    inset: 4px 10px 6px;
-    justify-content: flex-start;
+  .narrated-experience .map-viewport.has-cinema-stage {
+    height: auto;
+    max-height: none;
+    min-height: 260px;
+    overflow: visible;
   }
 
-  .map-viewport.has-cinema-stage .stage-cinema {
-    top: 44px;
+  .stage:has(.has-cinema-stage) .volume-continue-pill {
+    position: relative;
+    inset: auto;
+    margin: 8px 12px 0;
+  }
+
+  .stage-cinema,
+  .stage:has(.narration-subtitles) .stage-cinema {
+    position: relative;
+    inset: auto;
+    top: auto;
+    bottom: auto;
+    padding: 40px 10px 10px;
+    justify-content: flex-start;
   }
 
   .stage-cinema-chrome {
@@ -2465,10 +2389,10 @@
 
   .cinema-sheet {
     max-height: none;
-    height: 100%;
-    overflow-y: auto;
-    padding: 10px 12px;
-    gap: 8px;
+    height: auto;
+    overflow: visible;
+    padding: 12px;
+    gap: 10px;
   }
 
   .cinema-manuscript {

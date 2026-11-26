@@ -6,7 +6,7 @@ import { ProcessGraphic, processLayout, animateProcess } from './ProcessGraphic.
 import { EARLY_HEROES } from './heroes/EarlyHeroes.jsx';
 import { TURNING_HEROES } from './heroes/TurningHeroes.jsx';
 import { PRC_HEROES } from './heroes/PrcHeroes.jsx';
-import { Formation, Person, StoryGlyph } from './StorySymbols.jsx';
+import { Formation, Person, StoryGlyph, clamp } from './StorySymbols.jsx';
 import { motionClock } from './motion-clock.js';
 
 const HERO_SCENES = { ...EARLY_HEROES, ...TURNING_HEROES, ...PRC_HEROES };
@@ -15,8 +15,6 @@ const DOC_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const IMPACT_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 const EXIT_EASE = 'cubic-bezier(0.4, 0, 1, 1)';
 const WAVE_EASE = 'cubic-bezier(0.42, 0, 0.58, 1)';
-
-const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 function quadThrough(a, mid, b) {
   const cx = 2 * mid[0] - 0.5 * (a[0] + b[0]);

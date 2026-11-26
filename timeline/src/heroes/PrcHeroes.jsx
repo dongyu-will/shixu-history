@@ -2,65 +2,14 @@ import { PRC_PLACES } from '../storyboards/prc-places.js';
 import { HeroEmblem } from '../HeroEmblems.jsx';
 import {
   ArrivalRipple,
+  ArrivalTip,
   CometHead,
   NodeMedallion,
   RejectSeal,
   SealStamp,
+  clamp,
+  curveData,
 } from '../StorySymbols.jsx';
-
-const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
-
-function curveData(a, b, { bend = 0, trimStart = 18, trimEnd = 18 } = {}) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const dist = Math.hypot(dx, dy) || 1;
-  const ux = dx / dist;
-  const uy = dy / dist;
-  const nx = -uy;
-  const ny = ux;
-  const cx = (a.x + b.x) / 2 + nx * bend;
-  const cy = (a.y + b.y) / 2 + ny * bend;
-
-  const maxTrim = dist * 0.72;
-  const scale = trimStart + trimEnd > maxTrim ? maxTrim / (trimStart + trimEnd) : 1;
-  const effStart = trimStart * scale;
-  const effEnd = trimEnd * scale;
-
-  const sDx = cx - a.x;
-  const sDy = cy - a.y;
-  const sLen = Math.hypot(sDx, sDy) || 1;
-  const sx = a.x + (sDx / sLen) * effStart;
-  const sy = a.y + (sDy / sLen) * effStart;
-
-  const eDx = cx - b.x;
-  const eDy = cy - b.y;
-  const eLen = Math.hypot(eDx, eDy) || 1;
-  const ex = b.x + (eDx / eLen) * effEnd;
-  const ey = b.y + (eDy / eLen) * effEnd;
-
-  const mx = 0.25 * sx + 0.5 * cx + 0.25 * ex;
-  const my = 0.25 * sy + 0.5 * cy + 0.25 * ey;
-  const endAngle = (Math.atan2(ey - cy, ex - cx) * 180) / Math.PI;
-  const d = `M${sx.toFixed(1)},${sy.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`;
-  return { d, sx, sy, cx, cy, ex, ey, mx, my, nx, ny, dist, endAngle };
-}
-
-function ArrivalTip({ id, x, y, angle, tone = 'organization' }) {
-  return (
-    <g transform={`translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${angle.toFixed(1)})`}>
-      <g data-motion={id} opacity="0">
-        <path
-          d="M-8,-4.8 L0.8,0 L-8,4.8"
-          fill="none"
-          stroke={tone === 'force' ? 'var(--story-force)' : 'var(--story-organization)'}
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </g>
-    </g>
-  );
-}
 
 /** Positioned wrappers for StorySymbols (which render centered at local 0,0). */
 function PositionedSeal({ id, x, y, text, subtext, tone = 'force', width }) {

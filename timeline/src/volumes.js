@@ -107,7 +107,3 @@ export async function loadVolumeBundle(volumeId) {
     throw err;
   }
 }
-
-export function getCachedBundles() {
-  return bundleCache;
-}

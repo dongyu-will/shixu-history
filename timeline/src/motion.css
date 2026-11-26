@@ -14,14 +14,12 @@
   /* Physics-based easing fallbacks (progressive enhancement via linear() below; never used on opacity) */
   --motion-ease-spring: cubic-bezier(0.34, 1.42, 0.64, 1);
   --motion-ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-ease-stamp: cubic-bezier(0.16, 1, 0.3, 1);
   --motion-graticule: rgba(150, 180, 214, 0.14);
   --motion-grain-opacity: 0.42;
   --motion-vignette-color: #050c17;
   --motion-vignette-opacity: 0.44;
   --motion-province-aura: rgba(163, 192, 223, 0.42);
   --motion-seal: #ff9f8a;
-  --motion-seal-bg: rgba(255, 159, 138, 0.1);
   --motion-medallion-tint-org: rgba(157, 191, 231, 0.13);
   --motion-medallion-tint-force: rgba(255, 181, 164, 0.14);
   --motion-medallion-tint-plan: rgba(169, 185, 207, 0.11);
@@ -48,10 +46,6 @@
       0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%,
       1.001
     );
-    --motion-ease-stamp: linear(
-      0, 0.012, 0.048 2%, 0.194 4.8%, 0.715 11.4%, 1.028 16.7%, 1.074 20.5%,
-      1.053 25.6%, 0.994 35.1%, 0.988 41.5%, 1.003 55.6%, 1
-    );
     --motion-ease-tactile: linear(
       0, 0.009, 0.037 2.2%, 0.148 4.8%, 0.495 10.6%, 0.78 16.5%, 0.935 22.4%,
       1.006 28.4%, 1.028 34.4%, 1.025 41.5%, 1.008 54%, 1.001 70%, 1
@@ -66,7 +60,6 @@
   --motion-vignette-opacity: 0.085;
   --motion-province-aura: rgba(53, 102, 158, 0.28);
   --motion-seal: #a93228;
-  --motion-seal-bg: rgba(169, 50, 40, 0.065);
   --motion-medallion-tint-org: rgba(36, 79, 131, 0.075);
   --motion-medallion-tint-force: rgba(169, 50, 40, 0.075);
   --motion-medallion-tint-plan: rgba(93, 113, 137, 0.075);
@@ -110,10 +103,6 @@
 .map-vignette-stop-outer {
   stop-color: var(--motion-vignette-color);
   stop-opacity: var(--motion-vignette-opacity);
-}
-
-.map-vignette-overlay {
-  pointer-events: none;
 }
 
 .map-grain-overlay {
@@ -253,10 +242,6 @@
   stroke: currentColor;
   stroke-width: 0.9;
   stroke-opacity: 0.42;
-}
-
-.node-medallion-core {
-  fill: currentColor;
 }
 
 .process-tone-force .node-medallion,
@@ -728,10 +713,7 @@ rect.land-field.is-proposal {
 }
 
 .land-field.is-transferred rect,
-.land-field.is-force rect,
-.land-value .land-field.is-increment rect,
-rect.land-field.is-transferred,
-rect.land-field.is-force {
+rect.land-field.is-transferred {
   fill: color-mix(in srgb, var(--story-force) 16%, var(--ui-bg));
   stroke: var(--story-force);
 }
@@ -750,7 +732,6 @@ rect.land-field.is-force {
 }
 
 .is-transferred .land-ridge,
-.is-force .land-ridge,
 .is-increment .land-ridge {
   stroke: var(--story-force);
   stroke-opacity: 0.54;
@@ -768,9 +749,7 @@ rect.land-value-bar,
 }
 
 .land-value-bar.is-increment rect,
-rect.land-value-bar.is-increment,
-.land-value-bar.land-value-bar-increment rect,
-rect.land-value-bar.land-value-bar-increment {
+rect.land-value-bar.is-increment {
   fill: color-mix(in srgb, var(--story-force) 20%, var(--ui-bg));
   stroke: var(--story-force);
 }
@@ -1213,27 +1192,12 @@ rect.land-value-bar.land-value-bar-increment {
   }
 
   /* Compact 7-control mobile footer so 音效 fits cleanly without clipping 回忆 at 390px */
-  .narrated-experience .transport-secondary {
-    gap: 4px;
-    justify-content: space-between;
-  }
-
-  .narrated-experience .transport-secondary .narration-toggle,
-  .narrated-experience .transport-secondary .read-toggle {
-    min-width: 0;
-    min-height: 44px;
-    gap: 3px;
-    padding: 4px 2px;
-  }
-
-  .narrated-experience .transport-secondary .narration-toggle svg,
-  .narrated-experience .transport-secondary .read-toggle svg {
+  .narrated-experience .transport-secondary .narration-toggle svg {
     width: 14px;
     height: 14px;
   }
 
-  .narrated-experience .transport-secondary .narration-toggle span,
-  .narrated-experience .transport-secondary .read-toggle {
+  .narrated-experience .transport-secondary .narration-toggle span {
     font-size: 10px;
   }
 
@@ -1245,24 +1209,12 @@ rect.land-value-bar.land-value-bar-increment {
 }
 
 @media (max-width: 360px) {
-  .narrated-experience .transport-secondary {
-    gap: 2px;
-  }
-
-  .narrated-experience .transport-secondary .narration-toggle,
-  .narrated-experience .transport-secondary .read-toggle {
-    padding: 4px 1px;
-    gap: 2px;
-  }
-
-  .narrated-experience .transport-secondary .narration-toggle svg,
-  .narrated-experience .transport-secondary .read-toggle svg {
+  .narrated-experience .transport-secondary .narration-toggle svg {
     width: 12px;
     height: 12px;
   }
 
-  .narrated-experience .transport-secondary .narration-toggle span,
-  .narrated-experience .transport-secondary .read-toggle {
+  .narrated-experience .transport-secondary .narration-toggle span {
     font-size: 9.5px;
   }
 
@@ -1316,13 +1268,6 @@ rect.land-value-bar.land-value-bar-increment {
 .hero-orbit-sat {
   stroke: var(--story-force);
   stroke-width: 1.8;
-}
-
-.authored-layer .hero-core-glyph {
-  fill: var(--story-force);
-  font-family: var(--font-serif);
-  font-size: 16px;
-  font-weight: 700;
 }
 
 .hero-old-frame {
@@ -1388,10 +1333,6 @@ rect.land-value-bar.land-value-bar-increment {
 
 .map-cinema-stage.is-spatial-25d .history-map {
   overflow: visible;
-}
-
-.map-cinema-stage.is-spatial-25d .map-vignette-overlay {
-  opacity: 0;
 }
 
 .map-era-vignette {

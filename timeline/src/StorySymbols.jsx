@@ -332,6 +332,88 @@ export function ThumbprintSeal({ label = '18枚红手印', sublabel = '小岗村
   </g>;
 }
 
+/** Clamp numeric value into [low, high]. */
+export const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+/** Convert polar coordinates (angle in degrees) to [x, y]. */
+export function polarPoint(cx, cy, r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+}
+
+/** Trimmed quadratic Bezier path starting/ending cleanly outside node rims. */
+export function curveData(a, b, { bend = 0, trimStart = 18, trimEnd = 18, maxTrimRatio = 0.72 } = {}) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const nx = -uy;
+  const ny = ux;
+  const cx = (a.x + b.x) / 2 + nx * bend;
+  const cy = (a.y + b.y) / 2 + ny * bend;
+
+  const maxTrim = dist * maxTrimRatio;
+  const scale = trimStart + trimEnd > maxTrim ? maxTrim / (trimStart + trimEnd) : 1;
+  const effStart = trimStart * scale;
+  const effEnd = trimEnd * scale;
+
+  const sDx = cx - a.x;
+  const sDy = cy - a.y;
+  const sLen = Math.hypot(sDx, sDy) || 1;
+  const sx = a.x + (sDx / sLen) * effStart;
+  const sy = a.y + (sDy / sLen) * effStart;
+
+  const eDx = cx - b.x;
+  const eDy = cy - b.y;
+  const eLen = Math.hypot(eDx, eDy) || 1;
+  const ex = b.x + (eDx / eLen) * effEnd;
+  const ey = b.y + (eDy / eLen) * effEnd;
+
+  const mx = 0.25 * sx + 0.5 * cx + 0.25 * ex;
+  const my = 0.25 * sy + 0.5 * cy + 0.25 * ey;
+  const endAngle = (Math.atan2(ey - cy, ex - cx) * 180) / Math.PI;
+  const d = `M${sx.toFixed(1)},${sy.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`;
+  return { d, sx, sy, cx, cy, ex, ey, mx, my, nx, ny, dist, endAngle };
+}
+
+/** Arrival chevron popped cleanly at curve completion (never floats detached mid-trace). */
+export function ArrivalTip({
+  id,
+  x,
+  y,
+  angle,
+  tone = 'organization',
+  size = 1,
+  tipLength = 8,
+  tipHalfWidth = 4.8,
+  tipLead = 0.8,
+  strokeWidth,
+}) {
+  const stroke =
+    tone === 'force'
+      ? 'var(--story-force)'
+      : tone === 'gold'
+        ? 'var(--hero-gold, var(--motion-sector-2))'
+        : 'var(--story-organization)';
+  const w = tipLength * size;
+  const h = tipHalfWidth * size;
+  const lead = tipLead * size;
+  const width = strokeWidth !== undefined ? strokeWidth : size > 1 ? 2.6 : 2.1;
+  return <g transform={`translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${angle.toFixed(1)})`}>
+    <g data-motion={id} opacity="0">
+      <path
+        d={`M${(-w).toFixed(1)},${(-h).toFixed(1)} L${lead.toFixed(1)},0 L${(-w).toFixed(1)},${h.toFixed(1)}`}
+        fill="none"
+        stroke={stroke}
+        strokeWidth={width}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+  </g>;
+}
+
 /** Calm low-opacity rotating tactical radar sweep sector centered at (0, 0). */
 export function RadarSector({ radius = 130, angle = 44, tone = 'organization', className = '' }) {
   const startRad = (-angle * Math.PI) / 180;

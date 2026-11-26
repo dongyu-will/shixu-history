@@ -1,11 +1,3 @@
-export const PLAYLIST_KINDS = [
-  { id: 'all', label: '全部时间轴' },
-  { id: 'event', label: '历史事件' },
-  { id: 'meeting', label: '重要会议' },
-  { id: 'writing', label: '代表著作' },
-  { id: 'land', label: '土地政策' },
-];
-
 export function buildPlaylist(events, kind = 'all') {
   const indices = [];
   for (let i = 0; i < events.length; i++) {

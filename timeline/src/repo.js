@@ -20,7 +20,7 @@ function normalizeRepoUrl(raw) {
   }
 }
 
-export const REPO_URL = normalizeRepoUrl(env.VITE_REPO_URL || DEFAULT_REPO_URL);
+const REPO_URL = normalizeRepoUrl(env.VITE_REPO_URL || DEFAULT_REPO_URL);
 
 export const REPO = Object.freeze({
   name: '史序 · Shixu History',
@@ -33,5 +33,3 @@ export const REPO = Object.freeze({
   label: 'GitHub 开源仓库',
   ariaLabel: '在 GitHub 查看史序开源仓库',
 });
-
-export const hasRepoUrl = () => Boolean(REPO.url);

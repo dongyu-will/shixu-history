@@ -13,9 +13,9 @@ import {
   SpeakerSlash,
   Sun,
   Waveform,
-  X,
 } from '@phosphor-icons/react';
 import { MapScene } from './MapScene.jsx';
+import { DialogTopBar } from './SheetChrome.jsx';
 import {
   cueForBeat,
   playCue,
@@ -335,7 +335,10 @@ export function CausalLesson({ data, geography }) {
     if (!el) return;
     if (reading) {
       cancelTopLayerClose(el);
-      if (!el.open) el.showModal();
+      if (!el.open) {
+        el.showModal();
+        el.focus({ preventScroll: true });
+      }
     } else if (el.open) {
       closeTopLayer(el);
     }
@@ -460,7 +463,7 @@ export function CausalLesson({ data, geography }) {
 
       <header className="masthead">
         <a className="brand" href={returnHref}>
-          <Compass weight="light" size={24} />
+          <Compass weight="light" size={24} aria-hidden="true" />
           <span>史序</span>
           <i />
           <span className="brand-sub">道路与建军 · 90秒精讲</span>
@@ -910,6 +913,7 @@ export function CausalLesson({ data, geography }) {
 
       <dialog
         ref={dialog}
+        tabIndex={-1}
         closedby="any"
         className="reading-dialog lesson-reading"
         aria-labelledby="lesson-reading-title"
@@ -927,11 +931,7 @@ export function CausalLesson({ data, geography }) {
         }}
       >
         <div className="dialog-content">
-          <div className="dialog-top">
-            <button className="icon-button" onClick={() => setReading(false)} aria-label="关闭完整内容">
-              <X size={21} />
-            </button>
-          </div>
+          <DialogTopBar title="完整内容" onClose={() => setReading(false)} />
           <h2 id="lesson-reading-title">道路与建军 · 完整内容</h2>
           <p>精讲仅浓缩讲述节奏，以下保留全部分段讲解与资料原文。</p>
           {events.map((e, eventIdx) => {

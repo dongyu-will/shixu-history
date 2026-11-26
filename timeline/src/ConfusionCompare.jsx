@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { Eye, EyeSlash, MagnifyingGlass, Scales, Swap } from '@phosphor-icons/react';
+import { Eye, EyeSlash, Image, MagnifyingGlass, Swap } from '@phosphor-icons/react';
 import { ClozeText } from './ClozeText.jsx';
 import { EvolutionStage } from './EvolutionStage.jsx';
+import { FilterSheet, handleTablistKeyDown } from './SheetChrome.jsx';
 import { buildClozeSegments } from './cloze.js';
 import { CONFUSION_SETS, resolveConfusionSet } from './confusion-sets.js';
 import { AUTHORED_STORIES } from './stories.js';
@@ -31,25 +32,6 @@ function setScopeOf(set) {
   return set.scope || 'modern';
 }
 
-function handleTablistKeyDown(event, ids, currentId, onSelect) {
-  const idx = ids.indexOf(currentId);
-  if (idx < 0) return;
-  let nextIdx = -1;
-  if (event.key === 'ArrowRight') nextIdx = (idx + 1) % ids.length;
-  else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + ids.length) % ids.length;
-  else if (event.key === 'Home') nextIdx = 0;
-  else if (event.key === 'End') nextIdx = ids.length - 1;
-  if (nextIdx >= 0) {
-    event.preventDefault();
-    onSelect(ids[nextIdx]);
-    const container = event.currentTarget.parentElement;
-    const buttons = container?.querySelectorAll('[role="tab"]');
-    const target = buttons?.[nextIdx];
-    target?.focus();
-    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
-}
-
 export function ConfusionCompare({
   events,
   chapters,
@@ -62,6 +44,7 @@ export function ConfusionCompare({
   initialPair = ['land-74', 'land-75'],
   compareState = null,
   onCompareStateChange = null,
+  onOpenCompareCard = null,
 }) {
   const eventById = useMemo(() => Object.fromEntries(events.map((e) => [e.id, e])), [events]);
   const [localState, setLocalState] = useState(() => ({
@@ -171,15 +154,12 @@ export function ConfusionCompare({
 
   const modeIds = ['preset', 'free'];
   const visibleSetIds = visibleSets.map((s) => s.id);
+  const activeSetIdx = Math.max(0, visibleSets.findIndex((s) => s.id === activeSet.id));
 
   return (
     <div className="study-panel compare-panel">
       <div className="study-header">
-        <p className="study-kicker">
-          <Scales size={15} />
-          易混对照
-        </p>
-        <h2 id="dialog-title">高频易混史事同屏对照，点卡片可直达画面</h2>
+        <h2 id="dialog-title">易混史事同屏对照</h2>
       </div>
 
       <div className="study-toolbar">
@@ -241,89 +221,101 @@ export function ConfusionCompare({
 
       {mode === 'preset' ? (
         <div role="tabpanel" aria-labelledby="compare-tab-preset">
-          <div className="mobile-filter-bar">
-            <span className="mobile-filter-summary">
-              {SCOPE_OPTIONS.find((o) => o.id === scope)?.label} · {activeSet.title}
-            </span>
-            <button
-              type="button"
-              className="mobile-filter-toggle"
-              aria-expanded={mobileFiltersOpen}
-              onClick={() => setMobileFiltersOpen((v) => !v)}
-            >
-              {mobileFiltersOpen ? '收起专题 ▴' : '切换专题 ▾'}
-            </button>
-          </div>
-          <div className={`collapsible-study-filters ${mobileFiltersOpen ? 'is-open' : ''}`}>
-            <div className="collapsible-inner">
-              <div className="scope-filter-row" role="group" aria-label="按篇幅筛选易混专题">
-                {SCOPE_OPTIONS.map((opt) => {
-                  const count =
-                    opt.id === 'all'
-                      ? CONFUSION_SETS.length
-                      : CONFUSION_SETS.filter((s) => setScopeOf(s) === opt.id).length;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`scope-pill ${scope === opt.id ? 'is-active' : ''}`}
-                      aria-pressed={scope === opt.id}
-                      onClick={() => {
-                        const nextList =
-                          opt.id === 'all'
-                            ? CONFUSION_SETS
-                            : CONFUSION_SETS.filter((s) => setScopeOf(s) === opt.id);
-                        const nextSetId =
-                          nextList.length && !nextList.some((s) => s.id === setId) ? nextList[0].id : setId;
-                        updateState({ scope: opt.id, setId: nextSetId });
-                        setRevealed({});
-                      }}
-                    >
-                      {opt.label}（{count}）
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div
-                ref={chipRowRef}
-                className="set-chips set-chips-scroll"
-                role="tablist"
-                aria-label="选择易混专题"
-              >
-                {visibleSets.map((set) => {
-                  const selected = set.id === activeSet.id;
-                  return (
-                    <button
-                      key={set.id}
-                      id={`compare-set-${set.id}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      tabIndex={selected ? 0 : -1}
-                      className={selected ? 'active' : ''}
-                      onKeyDown={(e) =>
-                        handleTablistKeyDown(e, visibleSetIds, activeSet.id, (next) => selectSet(next))
-                      }
-                      onClick={(e) => {
-                        selectSet(set.id, e.currentTarget);
-                        setMobileFiltersOpen(false);
-                      }}
-                    >
-                      {set.title}
-                    </button>
-                  );
-                })}
-              </div>
+          <FilterSheet
+            open={mobileFiltersOpen}
+            onToggle={() => setMobileFiltersOpen((v) => !v)}
+            onClose={() => setMobileFiltersOpen(false)}
+            summary={`${SCOPE_OPTIONS.find((o) => o.id === scope)?.label} · 第 ${activeSetIdx + 1} / ${visibleSets.length} 组`}
+            buttonLabel="切换专题"
+            sheetTitle="选择易混专题"
+            closeLabel="关闭专题选择"
+          >
+            <div className="scope-filter-row" role="group" aria-label="按篇幅筛选易混专题">
+              {SCOPE_OPTIONS.map((opt) => {
+                const count =
+                  opt.id === 'all'
+                    ? CONFUSION_SETS.length
+                    : CONFUSION_SETS.filter((s) => setScopeOf(s) === opt.id).length;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`scope-pill ${scope === opt.id ? 'is-active' : ''}`}
+                    aria-pressed={scope === opt.id}
+                    onClick={() => {
+                      const nextList =
+                        opt.id === 'all'
+                          ? CONFUSION_SETS
+                          : CONFUSION_SETS.filter((s) => setScopeOf(s) === opt.id);
+                      const nextSetId =
+                        nextList.length && !nextList.some((s) => s.id === setId) ? nextList[0].id : setId;
+                      updateState({ scope: opt.id, setId: nextSetId });
+                      setRevealed({});
+                    }}
+                  >
+                    {opt.label}（{count}）
+                  </button>
+                );
+              })}
             </div>
-          </div>
+
+            <div
+              ref={chipRowRef}
+              className="set-chips set-chips-scroll"
+              role="tablist"
+              aria-label="选择易混专题"
+            >
+              {visibleSets.map((set) => {
+                const selected = set.id === activeSet.id;
+                return (
+                  <button
+                    key={set.id}
+                    id={`compare-set-${set.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    className={selected ? 'active' : ''}
+                    onKeyDown={(e) =>
+                      handleTablistKeyDown(e, visibleSetIds, activeSet.id, (next) => selectSet(next))
+                    }
+                    onClick={(e) => {
+                      selectSet(set.id, e.currentTarget);
+                      setMobileFiltersOpen(false);
+                    }}
+                  >
+                    {set.title}
+                  </button>
+                );
+              })}
+            </div>
+          </FilterSheet>
 
           <div className="set-intro" role="tabpanel" aria-labelledby={`compare-set-${activeSet.id}`}>
-            <h3>{activeSet.title}</h3>
+            <div className="set-intro-head">
+              <h3>{activeSet.title}</h3>
+              {onOpenCompareCard && (
+                <button
+                  type="button"
+                  className="minitool-card-trigger"
+                  onClick={() =>
+                    onOpenCompareCard({
+                      kind: 'compare',
+                      set: activeSet,
+                      items: activeSet.items.map((item) => ({
+                        cue: item.cue,
+                        title: item.event.title,
+                        diff: item.diff,
+                      })),
+                    })
+                  }
+                >
+                  <Image size={15} />
+                  <span>速记卡</span>
+                </button>
+              )}
+            </div>
             <p>{activeSet.subtitle}</p>
-            {hideKeys && !allRevealed && (
-              <p className="cloze-tip">点击下方遮挡块逐项核对，检验自己是否真正分清。</p>
-            )}
           </div>
 
           <EvolutionStage
@@ -467,10 +459,6 @@ export function ConfusionCompare({
               </label>
             </div>
           </div>
-
-          {hideKeys && !allRevealed && (
-            <p className="cloze-tip">点击下方遮挡块逐项核对，检验自己是否真正分清。</p>
-          )}
 
           <div className="compare-grid free-grid">
             {[leftEvent, rightEvent].map((ev, slot) => {

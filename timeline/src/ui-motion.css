@@ -38,8 +38,7 @@ button:active:not(:disabled) {
   .directory-list > button:active:not(:disabled),
   .related-list > button:active:not(:disabled),
   .order-slots button:active:not(:disabled),
-  .prefs-row:active:not(:disabled),
-  .compare-card:has(.card-jump-btn:active) {
+  .prefs-row:active:not(:disabled) {
     transform: scale(0.985);
   }
 
@@ -126,7 +125,7 @@ button:active:not(:disabled) {
 :is(.reading-dialog[open]):where(:not([data-closing])) {
   animation: none;
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: none;
   transition-duration: var(--motion-dur-sheet);
   transition-timing-function: var(--motion-ease-standard);
 
@@ -163,7 +162,7 @@ button:active:not(:disabled) {
   }
 
   :is(.reading-dialog[open]):where(:not([data-closing])) {
-    transform: translate3d(0, 0, 0);
+    transform: none;
 
     @starting-style {
       opacity: 0;
@@ -330,8 +329,8 @@ button:active:not(:disabled) {
     position-anchor: --active-vol-pill;
     inset-block-start: anchor(top);
     inset-block-end: anchor(bottom);
-    inset-inline-start: anchor(self-start);
-    inset-inline-end: anchor(self-end);
+    inset-inline-start: anchor(left);
+    inset-inline-end: anchor(right);
     border-radius: 999px;
     background: var(--ui-accent);
     pointer-events: none;
@@ -350,8 +349,8 @@ button:active:not(:disabled) {
     position-anchor: --active-rate-pill;
     inset-block-start: anchor(top);
     inset-block-end: anchor(bottom);
-    inset-inline-start: anchor(self-start);
-    inset-inline-end: anchor(self-end);
+    inset-inline-start: anchor(left);
+    inset-inline-end: anchor(right);
     border-radius: 5px;
     background: var(--ui-accent);
     pointer-events: none;
@@ -369,8 +368,8 @@ button:active:not(:disabled) {
     position-anchor: --active-detail-tab;
     inset-block-start: anchor(bottom);
     inset-block-end: auto;
-    inset-inline-start: anchor(self-start);
-    inset-inline-end: anchor(self-end);
+    inset-inline-start: anchor(left);
+    inset-inline-end: anchor(right);
     margin-top: -2px;
     border-block-end: 2px solid var(--ui-accent);
     pointer-events: none;
@@ -390,8 +389,8 @@ button:active:not(:disabled) {
     position-anchor: --active-study-tab;
     inset-block-start: anchor(bottom);
     inset-block-end: auto;
-    inset-inline-start: anchor(self-start);
-    inset-inline-end: anchor(self-end);
+    inset-inline-start: anchor(left);
+    inset-inline-end: anchor(right);
     margin-top: -2.5px;
     border-block-end: 2.5px solid var(--ui-accent);
     pointer-events: none;
@@ -411,8 +410,8 @@ button:active:not(:disabled) {
     position-anchor: --active-beat-tab;
     inset-block-start: -1px;
     inset-block-end: auto;
-    inset-inline-start: anchor(self-start);
-    inset-inline-end: calc(anchor(self-end) + 8px);
+    inset-inline-start: anchor(left);
+    inset-inline-end: anchor(right);
     border-block-end: 2px solid var(--ui-accent);
     pointer-events: none;
   }
@@ -511,40 +510,9 @@ button:active:not(:disabled) {
     opacity 180ms var(--motion-ease-standard);
 }
 
-.skeleton-block.is-masked .skeleton-content {
-  grid-template-rows: 1fr;
-}
-
 .skeleton-content-inner {
   min-height: 0;
   overflow: hidden;
-}
-
-@media (max-width: 760px) {
-  .collapsible-study-filters {
-    display: grid;
-    grid-template-rows: 0fr;
-    opacity: 0;
-    transition:
-      grid-template-rows 220ms var(--motion-ease-standard),
-      opacity 180ms var(--motion-ease-standard);
-  }
-
-  .collapsible-study-filters:not(.is-open) {
-    display: grid;
-    pointer-events: none;
-  }
-
-  .collapsible-study-filters.is-open {
-    grid-template-rows: 1fr;
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .collapsible-study-filters .collapsible-inner {
-    min-height: 0;
-    overflow: hidden;
-  }
 }
 
 /* Directory long-list performance virtualization */

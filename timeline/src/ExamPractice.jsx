@@ -5,9 +5,9 @@ import {
   Check,
   ClockCounterClockwise,
   DownloadSimple,
-  Exam,
   Eye,
   EyeSlash,
+  Image,
   Trash,
   UploadSimple,
   WarningCircle,
@@ -21,6 +21,7 @@ import {
   nextDueTimestamp,
 } from './study-store.js';
 import { volumeIdForEvent } from './volumes.js';
+import { FilterSheet, ModalSheet, handleTablistKeyDown } from './SheetChrome.jsx';
 
 function shortAnalysisTitle(title) {
   const clean = String(title || '').replace(/[“”《》「」]/g, '');
@@ -35,25 +36,6 @@ function formatDueRelative(timestamp, now = Date.now()) {
   if (diffHours < 24) return `约 ${diffHours} 小时后`;
   const days = Math.ceil(diffHours / 24);
   return `${days} 天后`;
-}
-
-function handleTablistKeyDown(event, ids, currentId, onSelect) {
-  const idx = ids.indexOf(currentId);
-  if (idx < 0) return;
-  let nextIdx = -1;
-  if (event.key === 'ArrowRight') nextIdx = (idx + 1) % ids.length;
-  else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + ids.length) % ids.length;
-  else if (event.key === 'Home') nextIdx = 0;
-  else if (event.key === 'End') nextIdx = ids.length - 1;
-  if (nextIdx >= 0) {
-    event.preventDefault();
-    onSelect(ids[nextIdx]);
-    const container = event.currentTarget.parentElement;
-    const buttons = container?.querySelectorAll('[role="tab"]');
-    const target = buttons?.[nextIdx];
-    target?.focus();
-    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
 }
 
 export function ExamPractice({
@@ -79,6 +61,7 @@ export function ExamPractice({
   onSubmittedChange = null,
   examState: controlledExamState = null,
   onExamStateChange = null,
+  onOpenReportCard = null,
 }) {
   const eventById = useMemo(() => Object.fromEntries(events.map((e) => [e.id, e])), [events]);
   const dueIds = useMemo(() => dueQuestionIds(studyState, questions), [studyState, questions]);
@@ -109,10 +92,6 @@ export function ExamPractice({
   } = examState;
   const analysisId = rawAnalysisId || analysisQuestions[analysisQuestions.length - 1]?.id || null;
 
-  const setView = (next) => updateExamState({ view: next });
-  const setVolFilter = (next) => updateExamState({ volFilter: next });
-  const setChapter = (next) => updateExamState({ chapter: next });
-  const setActiveId = (next) => updateExamState({ activeId: next });
   const setAnalysisId = (next) => updateExamState({ analysisId: next });
   const setSelected = (nextOrFn) =>
     updateExamState((prev) => ({
@@ -131,7 +110,9 @@ export function ExamPractice({
   const setSubmittedByQuestion = onSubmittedChange ?? setLocalSubmitted;
   const [backupMessage, setBackupMessage] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [analysisPickerOpen, setAnalysisPickerOpen] = useState(false);
   const fileInputRef = useRef(null);
   const dotsRowRef = useRef(null);
   const questionsLoadedRef = useRef(questions.length > 0);
@@ -205,6 +186,20 @@ export function ExamPractice({
       firstRate: practiced.size ? Math.round((firstCorrect / practiced.size) * 100) : null,
     };
   }, [studyState, questions]);
+
+  const masteryCounts = useMemo(() => {
+    let known = 0;
+    let fuzzy = 0;
+    let forgot = 0;
+    const masteryMap = studyState?.mastery || {};
+    Object.keys(masteryMap).forEach((id) => {
+      const level = masteryMap[id]?.level;
+      if (level === 'known') known += 1;
+      else if (level === 'fuzzy') fuzzy += 1;
+      else if (level === 'forgot') forgot += 1;
+    });
+    return { known, fuzzy, forgot, totalEvents: events.length };
+  }, [studyState?.mastery, events.length]);
 
   const selectQuestion = (id) => {
     updateExamState({ activeId: id, selected: [] });
@@ -327,11 +322,7 @@ export function ExamPractice({
   return (
     <div className="study-panel exam-panel">
       <div className="study-header">
-        <p className="study-kicker">
-          <Exam size={15} />
-          真题复测 · 2017—2026 史纲
-        </p>
-        <h2 id="dialog-title">先回忆作答，错题可直达对应画面回看</h2>
+        <h2 id="dialog-title">真题复测（2017—2026）</h2>
         <div className="study-summary-row">
           <span>
             已练 <strong>{stats.practiced}</strong> / {stats.total} 题
@@ -341,9 +332,22 @@ export function ExamPractice({
               首次正确率 <strong>{stats.firstRate}%</strong>
             </span>
           )}
-          <span>
-            今日待复习 <strong>{dueIds.length}</strong> 题
-          </span>
+          {onOpenReportCard && (
+            <button
+              type="button"
+              className="minitool-card-trigger"
+              onClick={() =>
+                onOpenReportCard({
+                  kind: 'exam',
+                  stats: { ...stats, dueCount: dueIds.length },
+                  masteryCounts,
+                })
+              }
+            >
+              <Image size={15} />
+              <span>战报卡</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -409,36 +413,47 @@ export function ExamPractice({
 
       {!loading && !error && view === 'analysis' && activeAnalysis && (
         <div className="analysis-panel" role="tabpanel" aria-labelledby="exam-tab-analysis">
-          <div className="set-chips set-chips-scroll" role="tablist" aria-label="选择第36题年份">
-            {analysisOrdered.map((item) => {
-              const isSelected = item.id === activeAnalysis.id;
-              return (
-                <button
-                  key={item.id}
-                  id={`analysis-tab-${item.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  tabIndex={isSelected ? 0 : -1}
-                  className={isSelected ? 'active' : ''}
-                  title={`${item.year}年 · ${item.title}`}
-                  onKeyDown={(e) =>
-                    handleTablistKeyDown(e, analysisIds, activeAnalysis.id, (next) => {
-                      setAnalysisId(next);
+          <FilterSheet
+            open={analysisPickerOpen}
+            onToggle={() => setAnalysisPickerOpen((v) => !v)}
+            onClose={() => setAnalysisPickerOpen(false)}
+            summary={`${activeAnalysis.year}年 · 第36题（共 ${analysisOrdered.length} 年）`}
+            buttonLabel="切换年份"
+            sheetTitle="选择第36题年份"
+            closeLabel="关闭年份选择"
+          >
+            <div className="set-chips set-chips-scroll" role="tablist" aria-label="选择第36题年份">
+              {analysisOrdered.map((item) => {
+                const isSelected = item.id === activeAnalysis.id;
+                return (
+                  <button
+                    key={item.id}
+                    id={`analysis-tab-${item.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    tabIndex={isSelected ? 0 : -1}
+                    className={isSelected ? 'active' : ''}
+                    title={`${item.year}年 · ${item.title}`}
+                    onKeyDown={(e) =>
+                      handleTablistKeyDown(e, analysisIds, activeAnalysis.id, (next) => {
+                        setAnalysisId(next);
+                        setSkeletonRevealed({});
+                      })
+                    }
+                    onClick={(e) => {
+                      setAnalysisId(item.id);
                       setSkeletonRevealed({});
-                    })
-                  }
-                  onClick={(e) => {
-                    setAnalysisId(item.id);
-                    setSkeletonRevealed({});
-                    e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                  }}
-                >
-                  {item.year}年 · {shortAnalysisTitle(item.title)}
-                </button>
-              );
-            })}
-          </div>
+                      setAnalysisPickerOpen(false);
+                      e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    }}
+                  >
+                    {item.year}年 · {shortAnalysisTitle(item.title)}
+                  </button>
+                );
+              })}
+            </div>
+          </FilterSheet>
 
           {(() => {
             const blockKeys = activeAnalysis.skeleton.map((_, idx) => `${activeAnalysis.id}-${idx}`);
@@ -559,96 +574,90 @@ export function ExamPractice({
       {!loading && !error && view !== 'analysis' && (
         <div role="tabpanel" aria-labelledby={view === 'due' ? 'exam-tab-due' : 'exam-tab-chapters'}>
           {view === 'chapters' && (
-            <>
-              <div className="mobile-filter-bar">
-                <span className="mobile-filter-summary">
-                  {volFilter === 'all' ? '全部' : volFilter === 'modern' ? '上篇 · 近代史' : '下篇 · 新中国史'} ·{' '}
-                  {chapter === 'all'
-                    ? `全部章节（${scopedQuestions.length}）`
-                    : visibleChapters.find((c) => String(c.globalIndex) === String(chapter))?.title || '全部章节'}
-                </span>
+            <FilterSheet
+              open={mobileFiltersOpen}
+              onToggle={() => setMobileFiltersOpen((v) => !v)}
+              onClose={() => setMobileFiltersOpen(false)}
+              summary={`${
+                volFilter === 'all' ? '全部' : volFilter === 'modern' ? '上篇 · 近代史' : '下篇 · 新中国史'
+              } · ${
+                chapter === 'all'
+                  ? `全部章节（${scopedQuestions.length}）`
+                  : visibleChapters.find((c) => String(c.globalIndex) === String(chapter))?.title || '全部章节'
+              }`}
+              buttonLabel="筛选章节"
+              sheetTitle="筛选真题章节"
+              closeLabel="关闭章节筛选"
+            >
+              <div className="scope-filter-row" role="group" aria-label="按篇幅筛选真题">
+                {[
+                  { id: 'all', label: `全部（${questions.length}）` },
+                  { id: 'modern', label: `上篇 · 近代史（${stats.modernCount}）` },
+                  { id: 'prc', label: `下篇 · 新中国史（${stats.prcCount}）` },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`scope-pill ${volFilter === opt.id ? 'is-active' : ''}`}
+                    aria-pressed={volFilter === opt.id}
+                    onClick={() => {
+                      updateExamState({ volFilter: opt.id, chapter: 'all', activeId: null, selected: [] });
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="set-chips set-chips-scroll" role="tablist" aria-label="按历史时期筛选真题">
                 <button
                   type="button"
-                  className="mobile-filter-toggle"
-                  aria-expanded={mobileFiltersOpen}
-                  onClick={() => setMobileFiltersOpen((v) => !v)}
+                  role="tab"
+                  aria-selected={chapter === 'all'}
+                  tabIndex={chapter === 'all' ? 0 : -1}
+                  className={chapter === 'all' ? 'active' : ''}
+                  onKeyDown={(e) =>
+                    handleTablistKeyDown(e, chapterIds, String(chapter), (next) => {
+                      updateExamState({ chapter: next, activeId: null, selected: [] });
+                    })
+                  }
+                  onClick={(e) => {
+                    updateExamState({ chapter: 'all', activeId: null, selected: [] });
+                    setMobileFiltersOpen(false);
+                    e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                  }}
                 >
-                  {mobileFiltersOpen ? '收起筛选 ▴' : '筛选章节 ▾'}
+                  全部（{scopedQuestions.length}）
                 </button>
-              </div>
-              <div className={`collapsible-study-filters ${mobileFiltersOpen ? 'is-open' : ''}`}>
-                <div className="collapsible-inner">
-                  <div className="scope-filter-row" role="group" aria-label="按篇幅筛选真题">
-                    {[
-                      { id: 'all', label: `全部（${questions.length}）` },
-                      { id: 'modern', label: `上篇 · 近代史（${stats.modernCount}）` },
-                      { id: 'prc', label: `下篇 · 新中国史（${stats.prcCount}）` },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`scope-pill ${volFilter === opt.id ? 'is-active' : ''}`}
-                        aria-pressed={volFilter === opt.id}
-                        onClick={() => {
-                          updateExamState({ volFilter: opt.id, chapter: 'all', activeId: null, selected: [] });
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="set-chips set-chips-scroll" role="tablist" aria-label="按历史时期筛选真题">
+                {visibleChapters.map((ch) => {
+                  const gIdx = ch.globalIndex;
+                  const count = scopedQuestions.filter((q) => q.chapter === gIdx).length;
+                  const isSelected = String(chapter) === String(gIdx);
+                  return (
                     <button
+                      key={`${ch.volume || 'modern'}-${ch.title}`}
                       type="button"
                       role="tab"
-                      aria-selected={chapter === 'all'}
-                      tabIndex={chapter === 'all' ? 0 : -1}
-                      className={chapter === 'all' ? 'active' : ''}
+                      aria-selected={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
+                      className={isSelected ? 'active' : ''}
                       onKeyDown={(e) =>
                         handleTablistKeyDown(e, chapterIds, String(chapter), (next) => {
                           updateExamState({ chapter: next, activeId: null, selected: [] });
                         })
                       }
                       onClick={(e) => {
-                        updateExamState({ chapter: 'all', activeId: null, selected: [] });
+                        updateExamState({ chapter: String(gIdx), activeId: null, selected: [] });
                         setMobileFiltersOpen(false);
                         e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                       }}
                     >
-                      全部（{scopedQuestions.length}）
+                      {ch.title}（{count}）
                     </button>
-                    {visibleChapters.map((ch) => {
-                      const gIdx = ch.globalIndex;
-                      const count = scopedQuestions.filter((q) => q.chapter === gIdx).length;
-                      const isSelected = String(chapter) === String(gIdx);
-                      return (
-                        <button
-                          key={`${ch.volume || 'modern'}-${ch.title}`}
-                          type="button"
-                          role="tab"
-                          aria-selected={isSelected}
-                          tabIndex={isSelected ? 0 : -1}
-                          className={isSelected ? 'active' : ''}
-                          onKeyDown={(e) =>
-                            handleTablistKeyDown(e, chapterIds, String(chapter), (next) => {
-                              updateExamState({ chapter: next, activeId: null, selected: [] });
-                            })
-                          }
-                          onClick={(e) => {
-                            updateExamState({ chapter: String(gIdx), activeId: null, selected: [] });
-                            setMobileFiltersOpen(false);
-                            e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                          }}
-                        >
-                          {ch.title}（{count}）
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                  );
+                })}
               </div>
-            </>
+            </FilterSheet>
           )}
 
           {!question && (
@@ -858,54 +867,78 @@ export function ExamPractice({
         </div>
       )}
 
-      <details className="study-backup">
-        <summary>{onExportBackup ? '备份与管理学习记录' : '管理学习记录'}</summary>
-        <div className="backup-body">
-          <p>
-            {onExportBackup ? '当前保存在本机浏览器' : '当前学习记录'}：共 {studyState.attempts.length} 次真题作答、
-            {Object.keys(studyState.mastery).length} 条史事掌握度标记。
-          </p>
-          <div className="backup-actions">
-            {onExportBackup && <>
-            <button
-              type="button"
-              onClick={() => {
-                onExportBackup();
-                setBackupMessage('已保存记录备份文件，可在其他设备导入恢复。');
-              }}
-            >
-              <DownloadSimple size={15} />
-              导出记录备份
-            </button>
-            <button type="button" onClick={() => fileInputRef.current?.click()}>
-              <UploadSimple size={15} />
-              从备份恢复（自动合并）
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              onChange={handleFileChange}
-            />
-            </>}
-            {!confirmReset ? (
+      <button
+        type="button"
+        className="study-backup-trigger"
+        onClick={() => {
+          setConfirmReset(false);
+          setBackupOpen(true);
+        }}
+      >
+        <span>{onExportBackup ? '备份与管理学习记录' : '管理学习记录'}</span>
+        <small>
+          {studyState.attempts.length} 次作答 · {Object.keys(studyState.mastery).length} 条掌握
+        </small>
+      </button>
+
+      <ModalSheet
+        open={backupOpen}
+        onClose={() => setBackupOpen(false)}
+        title={onExportBackup ? '备份与管理学习记录' : '管理学习记录'}
+        titleId="study-backup-title"
+        closeLabel="关闭学习记录弹窗"
+        className="study-backup-sheet"
+        bodyClassName="backup-body"
+        captureEscape
+      >
+        <p>
+          {onExportBackup ? '当前保存在本机浏览器' : '当前学习记录'}：共 {studyState.attempts.length} 次真题作答、
+          {Object.keys(studyState.mastery).length} 条史事掌握度标记。
+        </p>
+        <div className="backup-actions">
+          {onExportBackup && (
+            <>
               <button
                 type="button"
-                className="danger-button"
-                onClick={() => setConfirmReset(true)}
+                onClick={() => {
+                  onExportBackup();
+                  setBackupMessage('已保存记录备份文件，可在其他设备导入恢复。');
+                }}
               >
-                <Trash size={15} />
-                清空全部记录
+                <DownloadSimple size={15} />
+                导出记录备份
               </button>
-            ) : (
-              <div className="reset-confirm-box" role="alert">
-                <p className="reset-confirm-warn">
-                  将永久清除本机 {studyState.attempts.length} 次作答与{' '}
-                  {Object.keys(studyState.mastery).length} 条掌握度标记（清空后 8 秒内可撤销）。
-                </p>
-                <span className="reset-confirm">
-                  {onExportBackup && <button
+              <button type="button" onClick={() => fileInputRef.current?.click()}>
+                <UploadSimple size={15} />
+                从备份恢复（自动合并）
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={handleFileChange}
+              />
+            </>
+          )}
+          {!confirmReset ? (
+            <button
+              type="button"
+              className="danger-button"
+              onClick={() => setConfirmReset(true)}
+            >
+              <Trash size={15} />
+              清空全部记录
+            </button>
+          ) : (
+            <div className="reset-confirm-box" role="alert">
+              <p className="reset-confirm-warn">
+                将永久清除本机 {studyState.attempts.length} 次作答与{' '}
+                {Object.keys(studyState.mastery).length} 条掌握度标记（清空后 8 秒内可撤销）。
+              </p>
+              <span className="reset-confirm">
+                {onExportBackup && (
+                  <button
                     type="button"
                     onClick={() => {
                       onExportBackup();
@@ -913,35 +946,35 @@ export function ExamPractice({
                     }}
                   >
                     先导出备份
-                  </button>}
-                  <button
-                    type="button"
-                    className="danger-button"
-                    onClick={() => {
-                      onResetStudy();
-                      setSessionDueIds([]);
-                      setSubmittedByQuestion({});
-                      setSelected([]);
-                      setConfirmReset(false);
-                      setBackupMessage('已清空本机学习记录。');
-                    }}
-                  >
-                    永久清空
                   </button>
-                  <button type="button" onClick={() => setConfirmReset(false)}>
-                    取消
-                  </button>
-                </span>
-              </div>
-            )}
-          </div>
-          {backupMessage && (
-            <p className="backup-status" role="status">
-              {backupMessage}
-            </p>
+                )}
+                <button
+                  type="button"
+                  className="danger-button"
+                  onClick={() => {
+                    onResetStudy();
+                    setSessionDueIds([]);
+                    setSubmittedByQuestion({});
+                    setSelected([]);
+                    setConfirmReset(false);
+                    setBackupMessage('已清空本机学习记录。');
+                  }}
+                >
+                  永久清空
+                </button>
+                <button type="button" onClick={() => setConfirmReset(false)}>
+                  取消
+                </button>
+              </span>
+            </div>
           )}
         </div>
-      </details>
+        {backupMessage && (
+          <p className="backup-status" role="status">
+            {backupMessage}
+          </p>
+        )}
+      </ModalSheet>
     </div>
   );
 }

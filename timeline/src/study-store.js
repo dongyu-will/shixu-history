@@ -7,7 +7,7 @@ import { ROAD_STORAGE_KEY } from './road-questions.js';
 
 export const STUDY_STORAGE_KEY = 'shixu-study-v1';
 export const REVIEW_DAYS = [1, 3, 7];
-export const MASTERY_LEVELS = ['known', 'fuzzy', 'forgot'];
+const MASTERY_LEVELS = ['known', 'fuzzy', 'forgot'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const emptyStudyState = () => ({

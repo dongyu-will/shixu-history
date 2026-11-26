@@ -10,91 +10,19 @@ import { PROCESS_PLACES } from '../storyboards/places.js';
 import { HeroEmblem } from '../HeroEmblems.jsx';
 import {
   ArrivalRipple,
+  ArrivalTip,
   CometHead,
   Formation,
   NodeMedallion,
   RejectSeal,
   SealStamp,
+  clamp,
+  curveData,
+  polarPoint,
 } from '../StorySymbols.jsx';
 
 const DOC_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const IMPACT_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
-
-const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
-
-/** Trimmed quadratic Bezier path starting/ending cleanly outside node rims. */
-function curveData(a, b, { bend = 0, trimStart = 32, trimEnd = 34 } = {}) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const dist = Math.hypot(dx, dy) || 1;
-  const ux = dx / dist;
-  const uy = dy / dist;
-  const nx = -uy;
-  const ny = ux;
-  const cx = (a.x + b.x) / 2 + nx * bend;
-  const cy = (a.y + b.y) / 2 + ny * bend;
-
-  const maxTrim = dist * 0.74;
-  const scale = trimStart + trimEnd > maxTrim ? maxTrim / (trimStart + trimEnd) : 1;
-  const effStart = trimStart * scale;
-  const effEnd = trimEnd * scale;
-
-  const sDx = cx - a.x;
-  const sDy = cy - a.y;
-  const sLen = Math.hypot(sDx, sDy) || 1;
-  const sx = a.x + (sDx / sLen) * effStart;
-  const sy = a.y + (sDy / sLen) * effStart;
-
-  const eDx = cx - b.x;
-  const eDy = cy - b.y;
-  const eLen = Math.hypot(eDx, eDy) || 1;
-  const ex = b.x + (eDx / eLen) * effEnd;
-  const ey = b.y + (eDy / eLen) * effEnd;
-
-  const endAngle = (Math.atan2(ey - cy, ex - cx) * 180) / Math.PI;
-  const d = `M${sx.toFixed(1)},${sy.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`;
-  return { d, sx, sy, cx, cy, ex, ey, endAngle };
-}
-
-/** Arrival chevron popped cleanly at curve completion (never floats detached mid-trace). */
-function ArrivalTip({ id, x, y, angle, tone = 'organization', size = 1 }) {
-  const stroke = tone === 'force'
-    ? 'var(--story-force)'
-    : tone === 'gold'
-      ? 'var(--hero-gold, var(--motion-sector-2))'
-      : 'var(--story-organization)';
-  const w = 7.8 * size;
-  const h = 4.6 * size;
-  return <g transform={`translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${angle.toFixed(1)})`}>
-    <g data-motion={id} opacity="0">
-      <path
-        d={`M${(-w).toFixed(1)},${(-h).toFixed(1)} L${(0.6 * size).toFixed(1)},0 L${(-w).toFixed(1)},${h.toFixed(1)}`}
-        fill="none"
-        stroke={stroke}
-        strokeWidth={size > 1 ? 2.6 : 2.05}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </g>
-  </g>;
-}
-
-function polarPoint(cx, cy, r, deg) {
-  const rad = (deg * Math.PI) / 180;
-  return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
-}
-
-/** 5-pointed star path centered at (cx, cy) with outer/inner radii. */
-function starPath(cx, cy, rOuter, rInner) {
-  const pts = [];
-  for (let i = 0; i < 10; i++) {
-    const deg = -90 + i * 36;
-    const r = i % 2 === 0 ? rOuter : rInner;
-    const [x, y] = polarPoint(cx, cy, r, deg);
-    pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
-  }
-  return `${pts.join(' ')} Z`;
-}
 
 /** 4-pointed compass/starlight diamond path centered at (0, 0). */
 function fourPointStar(rOuter, rInner, offsetDeg = 0) {

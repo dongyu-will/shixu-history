@@ -12,7 +12,7 @@ const EASE = 'cubic-bezier(0.77, 0, 0.175, 1)';
 const ARRIVAL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const GRATICULE_GEO = geoGraticule10();
 
-const readableDate = (e) => {
+export const readableDate = (e) => {
   const m = e.dateLabel.match(/^(\d{4})[.、](\d{1,2})(?:[.、](\d{1,2}))?$/);
   return m ? `${m[1]}年${m[2]}月${m[3] ? `${m[3]}日` : ''}` : e.dateLabel;
 };
@@ -74,6 +74,8 @@ export const MapScene = memo(function MapScene({
   reduceMotion,
 }) {
   const cameraRef = useRef(null);
+  const svgRef = useRef(null);
+  const dragRef = useRef(null);
   const uiGlideRef = useRef(null);
   const previousTransform = useRef(null);
   const lastAuthoredSceneRef = useRef(null);
@@ -81,6 +83,7 @@ export const MapScene = memo(function MapScene({
   playingRef.current = playing;
   const rateRef = useRef(rate);
   rateRef.current = rate;
+  const [pan, setPan] = useState({ x: 0, y: 0 });
 
   const systemReduce = useReducedMotion();
   const reduce = reduceMotion ?? systemReduce;
@@ -94,6 +97,18 @@ export const MapScene = memo(function MapScene({
     const update = () => setCompact(media.matches);
     return observeMediaQuery(media, update);
   }, []);
+
+  useEffect(() => {
+    setPan({ x: 0, y: 0 });
+    dragRef.current = null;
+  }, [scene.id, overview]);
+
+  useEffect(() => {
+    if (zoom <= 1) {
+      setPan({ x: 0, y: 0 });
+      dragRef.current = null;
+    }
+  }, [zoom]);
 
   const authored = stories[scene.id];
   const atmosphere = useMemo(
@@ -239,8 +254,8 @@ export const MapScene = memo(function MapScene({
     lastAuthoredSceneRef.current = null;
     const p = scene.coordinates && !overview ? projection(scene.coordinates) : [810, 365];
     const scale = (overview ? 0.69 : scene.coordinates ? 1.14 : 0.94) * zoom;
-    const targetX = scene.coordinates && !overview ? 930 : 810;
-    const targetY = scene.coordinates && !overview ? 353 : 365;
+    const targetX = compact ? 720 : scene.coordinates && !overview ? 930 : 810;
+    const targetY = compact ? (overview ? 365 : 336) : scene.coordinates && !overview ? 353 : 365;
     const transform = (s) => `translate(${targetX - p[0] * s}px, ${targetY - p[1] * s}px) scale(${s})`;
     const restTransform = transform(scale);
     const liveFrom = previousTransform.current || getComputedStyle(element).transform;
@@ -317,6 +332,49 @@ export const MapScene = memo(function MapScene({
     [isCompactAuthored],
   );
 
+  const canPan = zoom > 1;
+  const maxPanX = Math.max(80, Math.round((zoom - 1) * viewBoxRect.width * 0.45));
+  const maxPanY = Math.max(60, Math.round((zoom - 1) * viewBoxRect.height * 0.45));
+
+  const handlePointerDown = (e) => {
+    if (!canPan || e.button > 0) return;
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: pan.x,
+      originY: pan.y,
+      captured: false,
+    };
+  };
+
+  const handlePointerMove = (e) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.captured) {
+      if (Math.hypot(dx, dy) < 5) return;
+      drag.captured = true;
+      svgRef.current?.setPointerCapture?.(e.pointerId);
+    }
+    const rect = svgRef.current?.getBoundingClientRect();
+    const scaleX = viewBoxRect.width / Math.max(1, rect?.width || viewBoxRect.width);
+    const scaleY = viewBoxRect.height / Math.max(1, rect?.height || viewBoxRect.height);
+    const nextX = Math.max(-maxPanX, Math.min(maxPanX, drag.originX + dx * scaleX));
+    const nextY = Math.max(-maxPanY, Math.min(maxPanY, drag.originY + dy * scaleY));
+    setPan({ x: nextX, y: nextY });
+  };
+
+  const handlePointerEnd = (e) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (drag.captured) {
+      svgRef.current?.releasePointerCapture?.(e.pointerId);
+    }
+    dragRef.current = null;
+  };
+
   const isNight = resolvedTheme === 'dark' || resolvedTheme === 'night';
   const eraVars = isNight ? atmosphere.nightVars : atmosphere.dayVars;
   const stageStyle = useMemo(
@@ -360,9 +418,15 @@ export const MapScene = memo(function MapScene({
       <div className="map-era-atmosphere" aria-hidden="true" />
       <div className="map-cinema-tilt">
         <svg
+          ref={svgRef}
           className={`history-map ${playing ? 'is-playing' : 'is-paused'} ${authored && !overview ? 'has-authored-story' : ''} ${(authored?.kind === 'organization' && phase < 3) || diagram ? 'organization-context' : ''} ${isSpatial25d ? 'is-spatial-25d' : ''}`}
           viewBox={`${viewBoxRect.x} ${viewBoxRect.y} ${viewBoxRect.width} ${viewBoxRect.height}`}
           preserveAspectRatio={`xMidYMid ${compact || (authored && !overview) ? 'meet' : fit}`}
+          style={{ touchAction: canPan ? 'none' : 'pan-y', cursor: canPan ? 'grab' : undefined }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
           aria-label="中国历史事件地点定位地图"
           role="group"
         >
@@ -414,6 +478,7 @@ export const MapScene = memo(function MapScene({
               <stop offset="100%" className="map-vignette-stop-outer" stopColor="#060f1c" stopOpacity="0.44" />
             </radialGradient>
           </defs>
+          <g className="map-pan" transform={pan.x || pan.y ? `translate(${pan.x.toFixed(1)}, ${pan.y.toFixed(1)})` : undefined}>
           <g ref={cameraRef} className="map-camera">
             {graticulePath && (
               <path
@@ -499,6 +564,7 @@ export const MapScene = memo(function MapScene({
                 concealFuture={concealFuture}
               />
             )}
+          </g>
           </g>
           <rect
             className="map-grain-overlay"

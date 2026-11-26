@@ -8,8 +8,8 @@
  *   scenes and spatial Heroes; strictly 0deg for all conceptual B-layer apparatuses)
  */
 
-export const SPATIAL_MODES = new Set(['geography', 'fronts', 'rendezvous']);
-export const SPATIAL_KINDS = new Set(['autumn', 'uprising']);
+const SPATIAL_MODES = new Set(['geography', 'fronts', 'rendezvous']);
+const SPATIAL_KINDS = new Set(['autumn', 'uprising']);
 export const FLAT_MODES = new Set([
   'debate',
   'cycle',
@@ -277,7 +277,7 @@ const SCENE_OVERRIDES = Object.freeze({
   'prc-m-19': { tiltDeg: 11 },
 });
 
-export function getEraKey(volumeId, scene) {
+function getEraKey(volumeId, scene) {
   const isPrc =
     volumeId === 'prc' ||
     volumeId === 'vol2' ||

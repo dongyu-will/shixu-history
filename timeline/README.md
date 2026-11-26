@@ -40,7 +40,7 @@ npm run dev -- --host 127.0.0.1 --port 4173 --strictPort
 
 默认完整播放时间为12:00，保留全部100个节点。`storyboardEvents` 按复杂度、主线和关键转折分配时长，普通节点约5至7秒，关键节点约10至15秒。分镜仍使用原有内部时间；`storyTime` / `playbackTime` 在两套时间之间换算，让路线、阶段和跳转保持同步，不能只修改事件时长而遗漏动画时钟。缩时只改变默认停留时间，不删事件、阶段、动画或阶段说明。播放画面随阶段显示完整标题与说明，支持随时暂停细读；所有阶段也可从“详情 → 分段讲解”集中查看，事件摘要和PDF原文同样保留。
 
-播放进度按叙事时长计算，不是按历史年份等比例计时。当前为本地交互预览：没有面向用户的视频导出功能或历史疆域、精确战役路线重建。原文中的资料口径保留在原文面板，简短解读用于阅读组织，不替代原始材料。当前对象与群体动画的正常速度实播见 `evidence/rich-motion-preview.mp4`。其他预览录屏保留用于对照之前版本。
+播放进度按叙事时长计算，不是按历史年份等比例计时。当前为本地交互预览：没有面向用户的视频导出功能或历史疆域、精确战役路线重建。原文中的资料口径保留在原文面板，简短解读用于阅读组织，不替代原始材料。
 
 ## 验证
 
@@ -57,7 +57,7 @@ npm run test:storyboards
 
 `完整内容` 保留三事件全部 12 阶段及资料原文；完整时间轴仍有 100 节点、720 秒。未添加学习成绩上传、外部语音服务或新依赖；即时复原不代表长期记忆效果已验证。
 
-验证：`npm run test:lesson`、`npm run test:storyboards`、`npm run build`。旁白重建：`node scripts/render-lesson-audio.mjs`（macOS Tingting、ffmpeg），输出 `public/audio/road-90.m4a`，90.000 秒。
+验证：`npm run test:lesson`、`npm run test:storyboards`、`npm run build`。旁白重建：`npm run audio:road`（调用 `scripts/render-road-cloned-audio.mjs`，审核后 `npm run audio:road:publish`），输出 `public/audio/road-90.m4a`，90.000 秒。
 
 ### 完整时间轴配音与字幕
 

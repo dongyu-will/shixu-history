@@ -8,7 +8,6 @@ import {
   BookOpen,
   Books,
   CaretRight,
-  Check,
   ClosedCaptioning,
   Compass,
   DownloadSimple,
@@ -19,8 +18,10 @@ import {
   Flag,
   GithubLogo,
   Headphones,
+  Image,
   List,
   MagnifyingGlass,
+  MapPin,
   Minus,
   Moon,
   Pause,
@@ -29,11 +30,13 @@ import {
   Repeat,
   Scales,
   Scroll,
+  ShareNetwork,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
   SpeakerHigh,
   SpeakerSlash,
+  SquaresFour,
   Stack,
   Sun,
   UploadSimple,
@@ -45,9 +48,10 @@ import { ClozeText } from './ClozeText.jsx';
 import { getSceneAtmosphere } from './EraAtmosphere.js';
 import { EraCanvas } from './EraCanvas.jsx';
 import { KineticCopy } from './KineticCopy.jsx';
-import { MapScene } from './MapScene.jsx';
-import { PILOT_STAGE_LIST, StageCinema, getPilotStage } from './StageCinema.jsx';
+import { MapScene, readableDate } from './MapScene.jsx';
+import { StageCinema, PILOT_STAGE_LIST, getPilotStage } from './StageCinema.jsx';
 import { YearRoll } from './YearRoll.jsx';
+import { DialogTopBar, FilterSheet, ModalSheet } from './SheetChrome.jsx';
 import { cancelTopLayerClose, closeTopLayer, supportsTopLayerExit } from './top-layer.js';
 import {
   cueForBeat,
@@ -80,7 +84,23 @@ import {
 } from './playlist.js';
 import { REPO } from './repo.js';
 import { sitePath } from './site-path.js';
-import { getStorage, isMiniTool, loadJson } from './platform.js';
+import {
+  commentWithCard,
+  getMiniToolCapabilities,
+  getStorage,
+  isMiniTool,
+  loadJson,
+  postCardAsNote,
+  readInitialSnapshot,
+  requestLocation,
+  saveCardToAlbum,
+  setKeepScreenOn,
+  shareMiniToolCard,
+  shareMiniToolImage,
+  triggerHaptic,
+} from './platform.js';
+import { findNearestEvents } from './minitool/nearby.js';
+import { CardShareSheet } from './minitool/CardShareSheet.jsx';
 import { observeMediaQuery } from './media-query.js';
 import { beatAt } from './stories.js';
 import {
@@ -169,11 +189,6 @@ const formatClock = (seconds) =>
 
 const sourcePages = (e) => e.pages.map((p) => `第${p}页`).join('、');
 
-const readableDate = (e) => {
-  const m = e.dateLabel.match(/^(\d{4})[.、](\d{1,2})(?:[.、](\d{1,2}))?$/);
-  return m ? `${m[1]}年${m[2]}月${m[3] ? `${m[3]}日` : ''}` : e.dateLabel;
-};
-
 function readBoolPref(key, fallback = false) {
   try {
     const value = getStorage().getItem(key);
@@ -194,7 +209,12 @@ function HistoryExperience({
   onConsumePendingNav,
   externalNotice,
   onClearExternalNotice,
+  initialSnapshot = null,
 }) {
+  const capabilities = useMemo(() => (isMiniTool ? getMiniToolCapabilities() : {}), []);
+  const canGenerateCard =
+    isMiniTool &&
+    Boolean(capabilities.saveImage || capabilities.postNote || capabilities.share || capabilities.comment);
   const { data, events, stories, fallbackCues, meta } = bundle;
   const allEvents = useMemo(() => {
     const modernEvs = allBundles.modern?.events || [];
@@ -219,7 +239,7 @@ function HistoryExperience({
   const allEventIds = useMemo(() => new Set(allEvents.map((e) => e.id)), [allEvents]);
 
   const initialSearch = new URLSearchParams(location.search);
-  const initialId = initialSearch.get('event') || events[0].id;
+  const initialId = initialSearch.get('event') || initialSnapshot?.event || events[0].id;
   const initialPanelParam = initialSearch.get('panel');
   const initialChapterParam = initialSearch.get('chapter');
   const initialPanel =
@@ -252,6 +272,15 @@ function HistoryExperience({
   const [zoom, setZoom] = useState(1);
   const [panel, setPanel] = useState(initialPanel);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [dirFiltersOpen, setDirFiltersOpen] = useState(false);
+  const [cardSpec, setCardSpec] = useState(null);
+  const [nearbyState, setNearbyState] = useState({
+    loading: false,
+    items: [],
+    error: '',
+    queried: false,
+  });
   const preferencesTrigger = useRef(null);
   const [detailId, setDetailId] = useState(events[initialIndex].id);
   const [detailHistory, setDetailHistory] = useState([]);
@@ -288,6 +317,19 @@ function HistoryExperience({
       stopCompact();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isCompactViewport) {
+      setMoreOpen(false);
+      setDirFiltersOpen(false);
+    }
+  }, [isCompactViewport]);
+
+  useEffect(() => {
+    if (panel !== 'directory') {
+      setDirFiltersOpen(false);
+    }
+  }, [panel]);
 
   useEffect(() => {
     try {
@@ -478,9 +520,13 @@ function HistoryExperience({
     (question, answer, opts) => {
       const next = recordQuestionAttempt(studyStateRef.current, question, answer, opts);
       persistStudy(next);
-      return next.attempts.at(-1) || null;
+      const last = next.attempts[next.attempts.length - 1];
+      if (isMiniTool && capabilities.vibrate && !reduceMotion) {
+        triggerHaptic(last?.correct ? 'light' : 'medium');
+      }
+      return last || null;
     },
-    [persistStudy],
+    [persistStudy, capabilities.vibrate, reduceMotion],
   );
 
   const handleSetMastery = useCallback(
@@ -488,8 +534,11 @@ function HistoryExperience({
       const prev = studyStateRef.current;
       const nextLevel = prev.mastery[eventId]?.level === level ? null : level;
       persistStudy(setNodeMastery(prev, eventId, nextLevel));
+      if (isMiniTool && capabilities.vibrate && !reduceMotion) {
+        triggerHaptic('light');
+      }
     },
-    [persistStudy],
+    [persistStudy, capabilities.vibrate, reduceMotion],
   );
 
   const handleExportBackup = useCallback(() => {
@@ -664,6 +713,9 @@ function HistoryExperience({
   const step = useCallback(
     (delta) => {
       markManualChapterJump();
+      if (isMiniTool && capabilities.vibrate && !reduceMotion) {
+        triggerHaptic('light');
+      }
       if (isQueued) {
         const target =
           delta > 0
@@ -689,7 +741,7 @@ function HistoryExperience({
       const i = Math.max(0, Math.min(events.length - 1, indexRef.current + delta));
       seek(starts[i]);
     },
-    [isQueued, playlist, loopMode, starts, events, seek, markManualChapterJump],
+    [isQueued, playlist, loopMode, starts, events, seek, markManualChapterJump, capabilities.vibrate, reduceMotion],
   );
 
   const toggle = useCallback(() => {
@@ -829,14 +881,18 @@ function HistoryExperience({
     setStageView('cinema');
   }, [scene.id]);
 
-  // Auto-scroll active event into view when Directory opens.
+  // Auto-scroll active event into view when Directory opens (keep nearby card visible at top on MiniTool).
   useEffect(() => {
-    if (panel !== 'directory') return;
+    if (panel !== 'directory') return undefined;
+    if ((isMiniTool && capabilities.location) || indexRef.current < 4) {
+      if (dialogRef.current) dialogRef.current.scrollTop = 0;
+      return undefined;
+    }
     const timer = window.setTimeout(() => {
-      directoryListRef.current?.querySelector('.current')?.scrollIntoView({ block: 'center' });
+      directoryListRef.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
     }, 30);
     return () => window.clearTimeout(timer);
-  }, [panel]);
+  }, [panel, capabilities.location]);
 
   // Sync clock, index, URL, and document title when switching volumes or fulfilling a cross-volume jump.
   useEffect(() => {
@@ -1031,6 +1087,107 @@ function HistoryExperience({
     jumpedInPanelRef.current = false;
   }, []);
 
+  useEffect(() => {
+    if (!isMiniTool || !capabilities.keepScreenOn) return undefined;
+    const syncKeepScreenOn = () => {
+      setKeepScreenOn(playing && !document.hidden);
+    };
+    syncKeepScreenOn();
+    document.addEventListener('visibilitychange', syncKeepScreenOn);
+    return () => {
+      document.removeEventListener('visibilitychange', syncKeepScreenOn);
+      setKeepScreenOn(false);
+    };
+  }, [capabilities.keepScreenOn, playing]);
+
+  const snapshotAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!isMiniTool || !initialSnapshot || snapshotAppliedRef.current) return;
+    if (examLoading) return;
+    if (initialSnapshot.panel === 'detail' && initialSnapshot.event) {
+      if (!allEventIds.has(initialSnapshot.event) && (!allBundles.modern || !allBundles.prc)) return;
+      snapshotAppliedRef.current = true;
+      if (allEventIds.has(initialSnapshot.event)) {
+        selectEvent(initialSnapshot.event, true);
+        setDetailId(initialSnapshot.event);
+        setDetailTab('summary');
+        openPanel('detail');
+      }
+      return;
+    }
+    if (initialSnapshot.panel === 'compare') {
+      if (!allBundles.modern || !allBundles.prc) return;
+      snapshotAppliedRef.current = true;
+      setCompareState((prev) => ({
+        mode: 'preset',
+        scope: 'all',
+        setId: initialSnapshot.setId || prev?.setId || CONFUSION_SETS[0].id,
+        pair: prev?.pair || ['land-74', 'land-75'],
+        evoSteps: prev?.evoSteps || {},
+      }));
+      openPanel('compare');
+      return;
+    }
+    if (initialSnapshot.panel === 'exam') {
+      if (!allBundles.modern || !allBundles.prc) return;
+      snapshotAppliedRef.current = true;
+      if (initialSnapshot.questionId) {
+        setExamState((prev) => ({
+          ...(prev || {}),
+          view: 'chapters',
+          volFilter: 'all',
+          chapter: 'all',
+          activeId: initialSnapshot.questionId,
+        }));
+      }
+      openPanel('exam');
+      return;
+    }
+    snapshotAppliedRef.current = true;
+  }, [
+    initialSnapshot,
+    examLoading,
+    allEventIds,
+    allBundles.modern,
+    allBundles.prc,
+    selectEvent,
+    openPanel,
+  ]);
+
+  const handleFindNearby = useCallback(async () => {
+    if (!isMiniTool || !capabilities.location) return;
+    setNearbyState((prev) => ({ ...prev, loading: true, error: '' }));
+    try {
+      const res = await requestLocation();
+      if (!res?.ok) {
+        setNearbyState({
+          loading: false,
+          items: [],
+          error: res?.message || '未能获取当前位置，请检查定位权限后重试。',
+          queried: true,
+        });
+        return;
+      }
+      const nearest = findNearestEvents(allEvents, res, { limit: 3 });
+      if (capabilities.vibrate && !reduceMotion) {
+        triggerHaptic('light');
+      }
+      setNearbyState({
+        loading: false,
+        items: nearest,
+        error: nearest.length ? '' : '暂未匹配到带有地理坐标的历史现场。',
+        queried: true,
+      });
+    } catch {
+      setNearbyState({
+        loading: false,
+        items: [],
+        error: '定位查找暂时不可用，请稍后重试。',
+        queried: true,
+      });
+    }
+  }, [capabilities.location, capabilities.vibrate, reduceMotion, allEvents]);
+
   const openDetails = (id = scene.id, tab = 'summary', { pushHistory = false } = {}) => {
     if (pushHistory && panel === 'detail' && id !== detailId) {
       setDetailHistory((prev) => [...prev, detailId]);
@@ -1154,7 +1311,10 @@ function HistoryExperience({
     if (!dialog) return;
     if (panel) {
       cancelTopLayerClose(dialog);
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        dialog.showModal();
+        dialog.focus({ preventScroll: true });
+      }
     } else if (dialog.open) {
       closeTopLayer(dialog);
     }
@@ -1279,7 +1439,8 @@ function HistoryExperience({
     </div>
   );
 
-  const inlineSubtitles = isMiniTool && isCompactViewport;
+  const mapOverlaySubtitles = isCompactViewport && !cinemaActive;
+  const stageTopSubtitles = isCompactViewport && cinemaActive;
   const preferenceControls = (
     <>
       <div className="prefs-section">
@@ -1331,6 +1492,16 @@ function HistoryExperience({
           <span>随身听（后台播音）</span>
           <em>{backgroundAudio ? '已开' : '已关'}</em>
         </button>}
+        <button
+          type="button"
+          className={`prefs-row prefs-theme-row ${theme === 'dark' ? 'is-active' : ''}`}
+          aria-pressed={theme === 'dark'}
+          onClick={toggleTheme}
+        >
+          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          <span>深色模式</span>
+          <em>{theme === 'dark' ? '已开' : '已关'}</em>
+        </button>
       </div>
       <div className="prefs-footer">
         <button
@@ -1347,6 +1518,24 @@ function HistoryExperience({
           <ArrowCounterClockwise size={15} />
           <span>从头播放本篇</span>
         </button>
+        {isMiniTool && capabilities.share && (
+          <button
+            type="button"
+            onClick={async () => {
+              closePreferences();
+              const res = await shareMiniToolCard();
+              if (res?.ok && capabilities.vibrate && !reduceMotion) {
+                triggerHaptic('light');
+              }
+              if (res?.message) {
+                setNotice(res.message);
+              }
+            }}
+          >
+            <ShareNetwork size={15} />
+            <span>分享给研友</span>
+          </button>
+        )}
         {canFullscreen && (
           <button type="button" onClick={full}>
             <ArrowsOut size={15} />
@@ -1457,40 +1646,38 @@ function HistoryExperience({
         )}
       </audio>}
 
-      <header className="masthead" hidden={preferencesOpen}>
-        <div className="brand-group">
-          <a className="brand" href={isMiniTool ? './index.html' : './'} aria-label="史序首页">
-            <Compass weight="light" size={22} />
-            <span>史序</span>
-            <i />
-          </a>
-          <div className="volume-switch" role="group" aria-label="切换上下篇">
-            {VOLUME_ORDER.map((vid) => {
-              const v = VOLUMES[vid];
-              const active = vid === volumeId;
-              const loadingThis = switchingVolume === vid;
-              const volPrefix = vid === 'modern' ? '上篇 · ' : '下篇 · ';
-              return (
-                <button
-                  key={vid}
-                  type="button"
-                  className={`volume-pill ${active ? 'is-active' : ''} ${loadingThis ? 'is-loading' : ''}`}
-                  aria-pressed={active}
-                  aria-busy={loadingThis || undefined}
-                  disabled={Boolean(switchingVolume)}
-                  title={`${volPrefix}${v.label}（${v.range}）`}
-                  onClick={() => {
-                    if (vid !== volumeId) switchVolumeWithMemory(vid, null, false);
-                  }}
-                >
-                  <span>
-                    <em className="vol-prefix">{volPrefix}</em>
-                    {loadingThis ? `${v.shortLabel}…` : v.shortLabel}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+      <header className="masthead">
+        <a className="brand" href={isMiniTool ? './index.html' : './'} aria-label="史序首页">
+          <Compass weight="light" size={22} aria-hidden="true" />
+          <span>史序</span>
+          <i />
+        </a>
+        <div className="volume-switch" role="group" aria-label="切换上下篇">
+          {VOLUME_ORDER.map((vid) => {
+            const v = VOLUMES[vid];
+            const active = vid === volumeId;
+            const loadingThis = switchingVolume === vid;
+            const volPrefix = vid === 'modern' ? '上篇 · ' : '下篇 · ';
+            return (
+              <button
+                key={vid}
+                type="button"
+                className={`volume-pill ${active ? 'is-active' : ''} ${loadingThis ? 'is-loading' : ''}`}
+                aria-pressed={active}
+                aria-busy={loadingThis || undefined}
+                disabled={Boolean(switchingVolume)}
+                title={`${volPrefix}${v.label}（${v.range}）`}
+                onClick={() => {
+                  if (vid !== volumeId) switchVolumeWithMemory(vid, null, false);
+                }}
+              >
+                <span>
+                  <em className="vol-prefix">{volPrefix}</em>
+                  {loadingThis ? `${v.shortLabel}…` : v.shortLabel}
+                </span>
+              </button>
+            );
+          })}
         </div>
         <div className="header-actions">
           <button type="button" onClick={openCompare} title="高频易混史事同屏对照">
@@ -1525,7 +1712,6 @@ function HistoryExperience({
       <section
         className={`stage ${playing ? 'is-playing' : 'is-paused'}`}
         aria-label="历史叙事主画面"
-        hidden={preferencesOpen}
       >
         <div
           className={`map-viewport ${cinemaActive ? 'has-cinema-stage' : ''} ${playing ? 'is-playing' : 'is-paused'}`}
@@ -1602,7 +1788,7 @@ function HistoryExperience({
                   title={overview ? '回到当前幕局部视图' : '查看全国总览'}
                 >
                   <Compass size={15} />
-                  <span>{overview ? '回到本幕' : '查看全图'}</span>
+                  <span>{overview ? '本幕' : '全图'}</span>
                 </button>
                 <button
                   type="button"
@@ -1628,6 +1814,7 @@ function HistoryExperience({
               </>
             )}
           </div>
+          {mapOverlaySubtitles && subtitles}
         </div>
 
         <ChapterIntertitle
@@ -1641,7 +1828,7 @@ function HistoryExperience({
           suppress={suppressIntertitle}
         />
 
-        {inlineSubtitles && subtitles}
+        {stageTopSubtitles && subtitles}
         <article className="story" key={scene.id}>
           <div className="story-head-meta">
             <div className="year-line">
@@ -1695,17 +1882,6 @@ function HistoryExperience({
               ))}
             </nav>
           )}
-          <div className="story-bottom">
-            <button type="button" className="details-trigger" onClick={() => openDetails()}>
-              详情与自测
-            </button>
-            {!hasStartedPlayback && !playing && safeIndex === 0 && (
-              <button type="button" className="hero-start-cta" onClick={toggle}>
-                <Play size={13} weight="fill" />
-                <span>开始播放 · {Math.round(total / 60)} 分钟</span>
-              </button>
-            )}
-          </div>
         </article>
 
         {returnContext && (
@@ -1755,11 +1931,11 @@ function HistoryExperience({
           </div>
         )}
 
-        {!isMiniTool && subtitles}
+        {!isMiniTool && !isCompactViewport && subtitles}
       </section>
 
-      <footer className="player" hidden={preferencesOpen}>
-        {isMiniTool && !inlineSubtitles && subtitles}
+      <footer className="player">
+        {isMiniTool && !isCompactViewport && subtitles}
         {(isQueued || loopMode || backgroundAudio) && (
           <div className="playlist-bar" role="status">
             <span className="playlist-status-pills">
@@ -1838,7 +2014,7 @@ function HistoryExperience({
           />
         </div>
 
-        <div className="playback-row">
+        <div className={`playback-row ${!isMiniTool ? 'has-voice-toggle' : ''}`}>
           <div className="transport">
             <button
               type="button"
@@ -1924,34 +2100,35 @@ function HistoryExperience({
             </button>
             <button
               type="button"
-              className={`narration-toggle rate-cycle-btn ${rate !== 1 ? 'is-active' : ''}`}
-              aria-label={`当前倍速 ${rate}×，点击切换倍速`}
-              title="切换播放倍速"
-              onClick={() =>
-                setRate((r) => RATE_OPTIONS[(RATE_OPTIONS.indexOf(r) + 1) % RATE_OPTIONS.length])
-              }
-            >
-              <span key={rate} className="icon-swap">
-                {rate}×
-              </span>
-            </button>
-            <button
-              type="button"
               className={`narration-toggle prefs-trigger ${
                 rate !== 1 || loopMode || backgroundAudio ? 'has-active-pref' : ''
               }`}
               ref={isMiniTool ? preferencesTrigger : undefined}
               popoverTarget={isMiniTool ? undefined : 'player-prefs-popover'}
               onClick={isMiniTool ? () => {
+                setMoreOpen(false);
                 setPlaying(false);
                 setPreferencesOpen(true);
-              } : undefined}
+              } : () => setMoreOpen(false)}
               aria-label="播放设置与更多工具"
               title={isMiniTool ? '倍速、循环与音效' : '倍速、循环、音效、随身听与备份'}
             >
               <SlidersHorizontal size={18} />
               <span>设置</span>
               {(loopMode || backgroundAudio) && <i className="pref-dot" aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className={`narration-toggle more-trigger ${moreOpen ? 'is-active' : ''}`}
+              aria-label="更多学习工具"
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              title="易混对照、真题复测与史事目录"
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              <SquaresFour size={18} />
+              <span>更多</span>
+              {dueIds.length > 0 && <i className="pref-dot" aria-hidden="true" />}
             </button>
           </div>
         </div>
@@ -1968,6 +2145,66 @@ function HistoryExperience({
           </span>
         )}
 
+        <ModalSheet
+          open={moreOpen}
+          onClose={() => setMoreOpen(false)}
+          title="学习工具"
+          closeLabel="关闭菜单"
+          className="mobile-more-sheet"
+          bodyClassName="mobile-more-list"
+          role="menu"
+          ariaLabel="学习工具菜单"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMoreOpen(false);
+              openCompare();
+            }}
+          >
+            <Scales size={19} />
+            <span className="more-item-copy">
+              <strong>易混对照</strong>
+              <small>高频易混史事同屏对照</small>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="exam-entry"
+            onClick={() => {
+              setMoreOpen(false);
+              openExam();
+            }}
+          >
+            <Exam size={19} />
+            <span className="more-item-copy">
+              <strong>真题复测</strong>
+              <small>2017—2026 史纲真题</small>
+            </span>
+            {dueIds.length > 0 && (
+              <em className="due-badge" aria-label={`${dueIds.length}题待复习`}>
+                {dueIds.length}
+              </em>
+            )}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMoreOpen(false);
+              openDirectory();
+            }}
+          >
+            <List size={19} />
+            <span className="more-item-copy">
+              <strong>史事目录</strong>
+              <small>按章节、关键词检索</small>
+            </span>
+          </button>
+        </ModalSheet>
+
         <div className="chapter-track">
           {chapterStarts.map((c, i) => {
             const firstInQueue = isQueued ? playlist.find((idx) => events[idx].chapter === i) : null;
@@ -1980,6 +2217,9 @@ function HistoryExperience({
                 disabled={disabledInQueue}
                 style={{ width: `${(((chapterStarts[i + 1]?.time || total) - c.time) / total) * 100}%` }}
                 onClick={() => {
+                  if (isMiniTool && capabilities.vibrate && !reduceMotion) {
+                    triggerHaptic('light');
+                  }
                   markManualChapterJump();
                   if (isQueued) {
                     if (firstInQueue !== undefined) seek(starts[firstInQueue]);
@@ -1996,21 +2236,20 @@ function HistoryExperience({
         </div>
       </footer>
 
-      {isMiniTool && preferencesOpen && (
-        <section className="minitool-preferences" aria-labelledby="minitool-prefs-title">
-          <header className="minitool-prefs-header">
-            <h2 id="minitool-prefs-title">播放设置</h2>
-            <button type="button" autoFocus onClick={closePreferences}>
-              <ArrowLeft size={17} />
-              返回播放
-            </button>
-          </header>
-          {preferenceControls}
-        </section>
-      )}
+      <ModalSheet
+        open={isMiniTool && preferencesOpen}
+        onClose={closePreferences}
+        title="播放设置"
+        titleId="minitool-prefs-title"
+        closeLabel="关闭播放设置"
+        className="minitool-prefs-sheet"
+      >
+        {preferenceControls}
+      </ModalSheet>
 
       <dialog
         ref={dialogRef}
+        tabIndex={-1}
         closedby="any"
         className={`reading-dialog ${panel === 'directory' ? 'directory-dialog' : ''} ${isWideDialog ? 'wide-dialog' : ''}`}
         onClose={() => {
@@ -2019,11 +2258,18 @@ function HistoryExperience({
         aria-labelledby="dialog-title"
       >
         <div className="dialog-content">
-          <div className="dialog-top">
-            <button type="button" className="icon-button" aria-label="关闭弹窗" onClick={() => closePanel(true)}>
-              <X size={21} />
-            </button>
-          </div>
+          <DialogTopBar
+            title={
+              panel === 'directory'
+                ? '史事目录'
+                : panel === 'compare'
+                  ? '易混对照'
+                  : panel === 'exam'
+                    ? '真题复测'
+                    : '史事详情'
+            }
+            onClose={() => closePanel(true)}
+          />
 
           {panel === 'compare' && (
             <Suspense fallback={<p className="study-empty">正在载入易混对照…</p>}>
@@ -2035,6 +2281,7 @@ function HistoryExperience({
                 onInspectMap={inspectOnMap}
                 compareState={compareState}
                 onCompareStateChange={setCompareState}
+                onOpenCompareCard={canGenerateCard ? setCardSpec : undefined}
               />
             </Suspense>
           )}
@@ -2059,13 +2306,14 @@ function HistoryExperience({
                 onExamStateChange={setExamState}
                 submittedByQuestion={examSubmitted}
                 onSubmittedChange={setExamSubmitted}
+                onOpenReportCard={canGenerateCard ? setCardSpec : undefined}
               />
             </Suspense>
           )}
 
           {panel === 'directory' && (
             <>
-              <h2 id="dialog-title">史事目录与导览</h2>
+              <h2 id="dialog-title">史事目录</h2>
               <div className="directory-featured">
                 {!isMiniTool && <a className="directory-sample-card" href={`./?lesson=road&fromVol=${volumeId}&fromEvent=${scene.id}`}>
                   <div>
@@ -2074,6 +2322,53 @@ function HistoryExperience({
                   </div>
                   <ArrowUpRight size={17} />
                 </a>}
+                {isMiniTool && capabilities.location && (
+                  <section className="minitool-nearby-card" aria-label="离我最近的历史现场">
+                    <div className="minitool-nearby-head">
+                      <div className="minitool-nearby-title">
+                        <MapPin size={15} />
+                        <span>离我最近的历史现场</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="minitool-nearby-btn"
+                        disabled={nearbyState.loading}
+                        onClick={handleFindNearby}
+                      >
+                        {nearbyState.loading ? '定位中…' : nearbyState.queried ? '重新定位' : '定位查找'}
+                      </button>
+                    </div>
+                    {nearbyState.error && (
+                      <p className="minitool-nearby-status" role="status">
+                        {nearbyState.error}
+                      </p>
+                    )}
+                    {nearbyState.items.length > 0 && (
+                      <div className="minitool-nearby-list">
+                        {nearbyState.items.map((item) => (
+                          <button
+                            key={item.event.id}
+                            type="button"
+                            className="minitool-nearby-item"
+                            onClick={() =>
+                              inspectOnMap(item.event.id, {
+                                panel: 'directory',
+                                label: '返回目录',
+                              })
+                            }
+                          >
+                            <span className="minitool-nearby-year">{item.event.year}</span>
+                            <span className="minitool-nearby-info">
+                              <strong>{item.event.title}</strong>
+                              <small>{item.event.location}</small>
+                            </span>
+                            <span className="minitool-nearby-dist">{item.distanceLabel}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
                 <div className="directory-spotlight-row" aria-label="精选视觉特写与演化">
                   {PILOT_STAGE_LIST.map((item) => (
                     <button
@@ -2105,8 +2400,8 @@ function HistoryExperience({
                       setPanel('compare');
                     }}
                   >
-                    <strong>土地政策演进</strong>
-                    <span>12 步演化</span>
+                    <strong>土地政策</strong>
+                    <span>12 步</span>
                   </button>
                 </div>
               </div>
@@ -2129,46 +2424,67 @@ function HistoryExperience({
                   </button>
                 )}
               </div>
-              <div className="content-filters">
-                <button type="button" className={kind === 'all' ? 'active' : ''} onClick={() => setKind('all')}>
-                  全部
-                </button>
-                {Object.entries(TYPES).map(([k, v]) => (
-                  <button
-                    type="button"
-                    className={kind === k ? 'active' : ''}
-                    onClick={() => setKind(k)}
-                    key={k}
-                  >
-                    {v.label}
+              <FilterSheet
+                open={dirFiltersOpen}
+                onToggle={() => setDirFiltersOpen((v) => !v)}
+                onClose={() => setDirFiltersOpen(false)}
+                summary={`${kind === 'all' ? '全部类型' : TYPES[kind].label} · ${
+                  MASTERY_FILTER_LABELS.find((m) => m.id === masteryFilter)?.label || '全部掌握度'
+                }`}
+                buttonLabel="筛选"
+                isFiltered={hasDirectoryFilters}
+                sheetTitle="筛选史事"
+                closeLabel="关闭筛选"
+                className="directory-filters-sheet"
+                footer={
+                  <button type="button" className="sheet-done-btn" onClick={() => setDirFiltersOpen(false)}>
+                    查看 {directoryResults.length} 条结果
                   </button>
-                ))}
-              </div>
-              <div className="mastery-filters" aria-label="按掌握度筛选">
-                {MASTERY_FILTER_LABELS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={masteryFilter === item.id ? 'active' : ''}
-                    onClick={() => setMasteryFilter(item.id)}
-                  >
-                    {item.label}
+                }
+              >
+                <span className="sheet-group-label">史事类型</span>
+                <div className="content-filters">
+                  <button type="button" className={kind === 'all' ? 'active' : ''} onClick={() => setKind('all')}>
+                    全部
                   </button>
-                ))}
-                {hasDirectoryFilters && (
-                  <button
-                    type="button"
-                    className="clear-filters-btn"
-                    onClick={() => {
-                      setQuery('');
-                      setKind('all');
-                      setMasteryFilter('all');
-                    }}
-                  >
-                    清除筛选
-                  </button>
-                )}
-              </div>
+                  {Object.entries(TYPES).map(([k, v]) => (
+                    <button
+                      type="button"
+                      className={kind === k ? 'active' : ''}
+                      onClick={() => setKind(k)}
+                      key={k}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="sheet-group-label">掌握程度</span>
+                <div className="mastery-filters" aria-label="按掌握度筛选">
+                  {MASTERY_FILTER_LABELS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={masteryFilter === item.id ? 'active' : ''}
+                      onClick={() => setMasteryFilter(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                  {hasDirectoryFilters && (
+                    <button
+                      type="button"
+                      className="clear-filters-btn"
+                      onClick={() => {
+                        setQuery('');
+                        setKind('all');
+                        setMasteryFilter('all');
+                      }}
+                    >
+                      清除筛选
+                    </button>
+                  )}
+                </div>
+              </FilterSheet>
               <div className="directory-count">
                 <span>
                   {directoryResults.length} 条{searchingAllVolumes ? '（全部两篇）' : `（${meta.shortLabel}）`}
@@ -2190,10 +2506,10 @@ function HistoryExperience({
                   >
                     <Play size={13} weight="fill" />
                     {query.trim() || masteryFilter !== 'all'
-                      ? `连播当前 ${currentVolFilteredIds.length} 幕`
+                      ? `连播 ${currentVolFilteredIds.length} 幕`
                       : kind === 'all'
-                        ? `从头连播本篇（约 ${Math.round(total / 60)} 分钟）`
-                        : `连播「${TYPES[kind].label}」专题`}
+                        ? `从头连播（约 ${Math.round(total / 60)} 分钟）`
+                        : `连播「${TYPES[kind].label}」`}
                   </button>
                 )}
               </div>
@@ -2285,7 +2601,7 @@ function HistoryExperience({
                       setClozeRevealed({});
                     }}
                   >
-                    <ArrowLeft size={14} />
+                    <ArrowLeft size={15} />
                     <span>返回「{prevDetail?.title || '上一史事'}」</span>
                   </button>
                 );
@@ -2368,14 +2684,7 @@ function HistoryExperience({
               {detailTab === 'review' && (
                 <div className="detail-body review-body">
                   <h3>“{detail.title}”的核心内容和历史意义是什么？</h3>
-                  <p className="cloze-tip">
-                    已遮挡核心关键词，先尝试回忆，点击遮挡块即可核对。
-                  </p>
                   <div className="recalled-answer cloze-card">
-                    <span>
-                      <Check size={16} />
-                      遮词自测
-                    </span>
                     <h4>
                       <ClozeText
                         text={detail.headline}
@@ -2514,6 +2823,31 @@ function HistoryExperience({
                 </>
               )}
 
+              {canGenerateCard && (
+                <button
+                  type="button"
+                  className="minitool-card-trigger minitool-detail-card-btn"
+                  onClick={() => {
+                    const detailVolId = volumeIdForEvent(detail.id);
+                    const detailBundle = allBundles[detailVolId] || bundle;
+                    const chapterTitle =
+                      detailBundle?.chapters?.[detail.chapter]?.title ||
+                      data.chapters?.[detail.chapter]?.title ||
+                      '';
+                    setCardSpec({
+                      kind: 'node',
+                      event: detail,
+                      volumeId: detailVolId,
+                      chapterTitle,
+                      masteryLevel: studyState.mastery[detail.id]?.level || null,
+                    });
+                  }}
+                >
+                  <Image size={16} />
+                  <span>生成档案卡</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 className="jump-button"
@@ -2527,10 +2861,30 @@ function HistoryExperience({
                   closePanel(false);
                 }}
               >
-                {detail.id === scene.id ? '返回继续观看' : '切到此幕'}
+                {detail.id === scene.id ? '继续观看' : '切到此幕'}
                 <ArrowRight size={17} />
               </button>
             </>
+          )}
+
+          {isMiniTool && (
+            <CardShareSheet
+              open={Boolean(cardSpec)}
+              onClose={() => setCardSpec(null)}
+              spec={cardSpec}
+              theme={theme}
+              capabilities={capabilities}
+              actions={{
+                saveCardToAlbum,
+                shareMiniToolImage,
+                postCardAsNote,
+                commentWithCard,
+                triggerHaptic: (type) => {
+                  if (capabilities.vibrate && !reduceMotion) triggerHaptic(type);
+                },
+              }}
+              onNotify={(msg) => msg && setNotice(msg)}
+            />
           )}
         </div>
       </dialog>
@@ -2568,9 +2922,10 @@ function HistoryExperience({
 export function App() {
   const params = new URLSearchParams(location.search);
   const isLesson = !isMiniTool && params.get('lesson') === 'road';
-  const initialEvent = params.get('event');
+  const snapshot = useMemo(() => (isMiniTool ? readInitialSnapshot() : null), []);
+  const initialEvent = params.get('event') || snapshot?.event || null;
   const initialVol = normalizeVolumeId(
-    params.get('vol') || (initialEvent?.startsWith('prc-') ? 'prc' : DEFAULT_VOLUME_ID),
+    params.get('vol') || snapshot?.vol || (initialEvent?.startsWith('prc-') ? 'prc' : DEFAULT_VOLUME_ID),
   );
 
   const [geography, setGeography] = useState(null);
@@ -2691,6 +3046,7 @@ export function App() {
       onConsumePendingNav={consumePendingNav}
       externalNotice={switchNotice}
       onClearExternalNotice={clearSwitchNotice}
+      initialSnapshot={snapshot}
     />
   );
 }
