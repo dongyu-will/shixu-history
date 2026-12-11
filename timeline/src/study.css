@@ -1418,12 +1418,17 @@ dialog::backdrop {
     box-shadow: 0 -12px 36px rgba(15, 23, 42, 0.22);
     padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     overflow: hidden;
-    animation: sheet-slide-up 200ms var(--ease-out);
   }
 
   .collapsible-study-filters.is-open .set-chips-scroll {
     flex-wrap: wrap;
     overflow-x: visible;
     gap: 8px;
+  }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .collapsible-study-filters.is-open {
+    animation: sheet-slide-up 200ms var(--ease-out);
   }
 }

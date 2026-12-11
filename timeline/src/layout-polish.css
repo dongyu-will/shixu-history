@@ -109,7 +109,9 @@
 .reading-dialog:focus,
 .reading-dialog:focus-visible,
 .mobile-sheet:focus,
-.mobile-sheet:focus-visible {
+.mobile-sheet:focus-visible,
+.prefs-popover:focus,
+.prefs-popover:focus-visible {
   outline: none;
 }
 
@@ -535,6 +537,21 @@
   gap: 12px;
 }
 
+.prefs-popover.is-fallback:not(.is-open) {
+  display: none;
+}
+
+.prefs-popover-backdrop {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  z-index: 59;
+  background: transparent;
+}
+
 @supports (position-area: block-start) {
   .prefs-popover {
     position-anchor: --player-prefs;
@@ -548,9 +565,34 @@
 @supports not (position-area: block-start) {
   .prefs-popover {
     position: fixed;
-    inset: auto 24px 96px auto;
+    inset: auto 24px min(96px, 18vh) auto;
+    inset: auto 24px min(96px, 18dvh) auto;
+    max-height: calc(100vh - min(96px, 18vh) - 16px);
+    max-height: calc(100dvh - min(96px, 18dvh) - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     margin: 0;
   }
+}
+
+.prefs-popover.is-fallback {
+  position: fixed;
+  inset: auto 24px min(96px, 18vh) auto;
+  inset: auto 24px min(96px, 18dvh) auto;
+  max-height: calc(100vh - min(96px, 18vh) - 16px);
+  max-height: calc(100dvh - min(96px, 18dvh) - 16px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  margin: 0;
+  z-index: 60;
+}
+
+.prefs-popover.is-open {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 60;
 }
 
 .prefs-section {
@@ -1129,6 +1171,10 @@
     display: flex;
   }
 
+  .sheet-backdrop {
+    display: block;
+  }
+
   .mobile-sheet {
     left: 0;
     right: 0;
@@ -1143,7 +1189,6 @@
     border-bottom: 0;
     box-shadow: 0 -12px 36px rgba(15, 23, 42, 0.22);
     padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    animation: sheet-slide-up 200ms var(--ease-out);
   }
 
   .mobile-sheet .sheet-handle,
@@ -1251,7 +1296,12 @@
     max-width: calc(100vw - 24px);
   }
 
-  .prefs-popover {
+  .prefs-popover-backdrop {
+    background: rgba(15, 23, 42, 0.36);
+  }
+
+  .prefs-popover,
+  .prefs-popover.is-fallback {
     position: fixed;
     inset: auto;
     left: 0;
@@ -1387,6 +1437,12 @@
     flex-wrap: wrap;
     gap: 8px;
     margin: 0;
+  }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .mobile-sheet {
+    animation: sheet-slide-up 200ms var(--ease-out);
   }
 }
 

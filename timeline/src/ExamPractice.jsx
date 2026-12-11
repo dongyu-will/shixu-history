@@ -21,6 +21,7 @@ import {
 } from './study-store.js';
 import { volumeIdForEvent } from './volumes.js';
 import { FilterSheet, ModalSheet, handleTablistKeyDown } from './SheetChrome.jsx';
+import { isModalSheetOpen } from './top-layer.js';
 
 function shortAnalysisTitle(title) {
   const clean = String(title || '').replace(/[“”《》「」]/g, '');
@@ -211,9 +212,9 @@ export function ExamPractice({
 
   // Desktop keyboard shortcuts: A-D to pick options, Enter to submit or advance.
   useEffect(() => {
-    if (loading || error || view === 'analysis' || !question) return undefined;
+    if (loading || error || view === 'analysis' || !question || backupOpen) return undefined;
     const onKeyDown = (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || isModalSheetOpen()) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const key = e.key.toUpperCase();

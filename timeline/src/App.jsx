@@ -49,7 +49,14 @@ import { MapScene, readableDate } from './MapScene.jsx';
 import { StageCinema, PILOT_STAGE_LIST, getPilotStage } from './StageCinema.jsx';
 import { YearRoll } from './YearRoll.jsx';
 import { DialogTopBar, FilterSheet, ModalSheet } from './SheetChrome.jsx';
-import { cancelTopLayerClose, closeTopLayer, supportsTopLayerExit } from './top-layer.js';
+import {
+  cancelTopLayerClose,
+  closeTopLayer,
+  isModalSheetOpen,
+  supportsPopoverApi,
+  supportsTopLayerExit,
+  trapFocusOnTab,
+} from './top-layer.js';
 import {
   cueForBeat,
   playCue,
@@ -248,6 +255,14 @@ function HistoryExperience({
   const [zoom, setZoom] = useState(1);
   const [panel, setPanel] = useState(initialPanel);
   const [moreOpen, setMoreOpen] = useState(false);
+  const nativePopover = useMemo(() => supportsPopoverApi(), []);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const prefsPopoverRef = useRef(null);
+  const prefsTriggerRef = useRef(null);
+  const closePrefsPopover = useCallback(() => {
+    prefsPopoverRef.current?.hidePopover?.();
+    setPrefsOpen(false);
+  }, []);
   const [dirFiltersOpen, setDirFiltersOpen] = useState(false);
   const [detailId, setDetailId] = useState(events[initialIndex].id);
   const [detailHistory, setDetailHistory] = useState([]);
@@ -291,6 +306,37 @@ function HistoryExperience({
       setDirFiltersOpen(false);
     }
   }, [isCompactViewport]);
+
+  useEffect(() => {
+    if (nativePopover || !prefsOpen || typeof window === 'undefined') return undefined;
+    const popoverEl = prefsPopoverRef.current;
+    const triggerEl = prefsTriggerRef.current;
+    popoverEl?.focus?.({ preventScroll: true });
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPrefsOpen(false);
+        return;
+      }
+      if (e.key === 'Tab') {
+        trapFocusOnTab(e, popoverEl, document);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      const active = document.activeElement;
+      if (
+        triggerEl &&
+        triggerEl.isConnected !== false &&
+        typeof triggerEl.focus === 'function' &&
+        (!active || active === document.body || popoverEl?.contains?.(active))
+      ) {
+        triggerEl.focus({ preventScroll: true });
+      }
+    };
+  }, [nativePopover, prefsOpen]);
 
   useEffect(() => {
     if (panel !== 'directory') {
@@ -1023,6 +1069,7 @@ function HistoryExperience({
 
   const openPanel = useCallback(
     (nextPanel) => {
+      closePrefsPopover();
       if (!panel) {
         wasPlayingBeforePanelRef.current = playing;
         jumpedInPanelRef.current = false;
@@ -1030,7 +1077,7 @@ function HistoryExperience({
       setPlaying(false);
       setPanel(nextPanel);
     },
-    [panel, playing],
+    [closePrefsPopover, panel, playing],
   );
 
   const closePanel = useCallback((allowAutoResume = true) => {
@@ -1074,7 +1121,7 @@ function HistoryExperience({
   };
   const openExam = () => openPanel('exam');
   const full = async () => {
-    document.getElementById('player-prefs-popover')?.hidePopover?.();
+    closePrefsPopover();
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
@@ -1087,6 +1134,9 @@ function HistoryExperience({
     const handler = (e) => {
       if (
         dialogRef.current?.open ||
+        moreOpen ||
+        prefsOpen ||
+        isModalSheetOpen() ||
         /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) ||
         e.altKey ||
         e.ctrlKey ||
@@ -1150,7 +1200,7 @@ function HistoryExperience({
       document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('fullscreenchange', fs);
     };
-  }, [toggle, step, backgroundAudio, playing, narration, total, starts, paintTime, canFullscreen]);
+  }, [toggle, step, backgroundAudio, playing, narration, total, starts, paintTime, canFullscreen, moreOpen, prefsOpen]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -1353,7 +1403,7 @@ function HistoryExperience({
         <button
           type="button"
           onClick={() => {
-            document.getElementById('player-prefs-popover')?.hidePopover?.();
+            closePrefsPopover();
             setPlaylistMeta({ kind: 'all', label: '', ids: null });
             setHasStartedPlayback(true);
             seek(0, false);
@@ -1925,12 +1975,20 @@ function HistoryExperience({
               <span>字幕</span>
             </button>
             <button
+              ref={prefsTriggerRef}
               type="button"
               className={`narration-toggle prefs-trigger ${
                 rate !== 1 || loopMode || backgroundAudio ? 'has-active-pref' : ''
-              }`}
-              popoverTarget="player-prefs-popover"
-              onClick={() => setMoreOpen(false)}
+              } ${!nativePopover && prefsOpen ? 'is-active' : ''}`.trim()}
+              popoverTarget={nativePopover ? 'player-prefs-popover' : undefined}
+              aria-expanded={nativePopover ? undefined : prefsOpen}
+              aria-controls="player-prefs-popover"
+              onClick={() => {
+                setMoreOpen(false);
+                if (!nativePopover) {
+                  setPrefsOpen((open) => !open);
+                }
+              }}
               aria-label="播放设置与更多工具"
               title="倍速、循环、音效、随身听与备份"
             >
@@ -1945,7 +2003,10 @@ function HistoryExperience({
               aria-expanded={moreOpen}
               aria-haspopup="menu"
               title="易混对照、真题复测与史事目录"
-              onClick={() => setMoreOpen((v) => !v)}
+              onClick={() => {
+                closePrefsPopover();
+                setMoreOpen((v) => !v);
+              }}
             >
               <SquaresFour size={18} />
               <span>更多</span>
@@ -1954,7 +2015,21 @@ function HistoryExperience({
           </div>
         </div>
 
-        <div id="player-prefs-popover" popover="auto" className="prefs-popover" aria-label="播放设置">
+        {!nativePopover && prefsOpen && (
+          <div className="prefs-popover-backdrop" aria-hidden="true" onClick={closePrefsPopover} />
+        )}
+        <div
+          ref={prefsPopoverRef}
+          id="player-prefs-popover"
+          popover={nativePopover ? 'auto' : undefined}
+          className={`prefs-popover ${nativePopover ? '' : 'is-fallback'} ${
+            !nativePopover && prefsOpen ? 'is-open' : ''
+          }`.trim()}
+          role={nativePopover ? undefined : 'dialog'}
+          tabIndex={nativePopover ? undefined : -1}
+          hidden={!nativePopover && !prefsOpen}
+          aria-label="播放设置"
+        >
           {preferenceControls}
         </div>
 

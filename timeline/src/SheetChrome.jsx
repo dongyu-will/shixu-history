@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ArrowLeft, X } from '@phosphor-icons/react';
+import { trapFocusOnTab } from './top-layer.js';
 
 /**
  * Keyboard navigation for WAI-ARIA tablists (Left/Right/Home/End) with automatic focus and scroll into view.
@@ -58,22 +59,53 @@ export function ModalSheet({
   bodyClassName = '',
   role = 'dialog',
   ariaLabel,
-  captureEscape = false,
+  captureEscape = true,
   children,
 }) {
+  const sheetRef = useRef(null);
+  const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined;
+    const prev = document.activeElement;
+    previousFocusRef.current = prev && typeof prev.focus === 'function' ? prev : null;
+    const sheet = sheetRef.current;
+    sheet?.focus?.({ preventScroll: true });
+    return () => {
+      const target = previousFocusRef.current;
+      previousFocusRef.current = null;
+      const active = document.activeElement;
+      if (
+        target &&
+        target.isConnected !== false &&
+        typeof target.focus === 'function' &&
+        (!active || active === document.body || sheet?.contains?.(active))
+      ) {
+        target.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open || typeof window === 'undefined') return undefined;
     const onKeyDown = (e) => {
-      if (e.key !== 'Escape') return;
-      if (captureEscape) {
+      if (e.key === 'Escape') {
         e.preventDefault();
-        e.stopPropagation();
+        if (captureEscape) {
+          e.stopPropagation();
+        }
+        onCloseRef.current();
+        return;
       }
-      onClose();
+      if (e.key === 'Tab') {
+        trapFocusOnTab(e, sheetRef.current, document);
+      }
     };
-    window.addEventListener('keydown', onKeyDown, captureEscape);
-    return () => window.removeEventListener('keydown', onKeyDown, captureEscape);
-  }, [open, onClose, captureEscape]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open, captureEscape]);
 
   if (!open) return null;
 
@@ -81,7 +113,9 @@ export function ModalSheet({
     <>
       <div className="mobile-sheet-backdrop" aria-hidden="true" onClick={onClose} />
       <div
+        ref={sheetRef}
         className={`mobile-sheet ${className}`.trim()}
+        data-modal-sheet="open"
         tabIndex={-1}
         role={role}
         aria-modal={role === 'dialog' ? 'true' : undefined}

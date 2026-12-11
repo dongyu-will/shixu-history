@@ -4,6 +4,11 @@ import { AUTHORED_STORIES } from './stories.js';
 import { StoryLayer } from './StoryLayer.jsx';
 import { getSceneAtmosphere } from './EraAtmosphere.js';
 import { observeMediaQuery } from './media-query.js';
+import {
+  convertClientDeltaToSvg,
+  shouldCancelPointerMoveDrag,
+  shouldClearDragOnPointerLeave,
+} from './map-pan.js';
 import { PROCESS_PLACES } from './storyboards/places.js';
 import { PRC_PLACES } from './storyboards/prc-places.js';
 
@@ -332,6 +337,7 @@ export const MapScene = memo(function MapScene({
     [isCompactAuthored],
   );
 
+  const aspectMode = compact || (authored && !overview) ? 'meet' : fit;
   const canPan = zoom > 1;
   const maxPanX = Math.max(80, Math.round((zoom - 1) * viewBoxRect.width * 0.45));
   const maxPanY = Math.max(60, Math.round((zoom - 1) * viewBoxRect.height * 0.45));
@@ -348,24 +354,6 @@ export const MapScene = memo(function MapScene({
     };
   };
 
-  const handlePointerMove = (e) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (!drag.captured) {
-      if (Math.hypot(dx, dy) < 5) return;
-      drag.captured = true;
-      svgRef.current?.setPointerCapture?.(e.pointerId);
-    }
-    const rect = svgRef.current?.getBoundingClientRect();
-    const scaleX = viewBoxRect.width / Math.max(1, rect?.width || viewBoxRect.width);
-    const scaleY = viewBoxRect.height / Math.max(1, rect?.height || viewBoxRect.height);
-    const nextX = Math.max(-maxPanX, Math.min(maxPanX, drag.originX + dx * scaleX));
-    const nextY = Math.max(-maxPanY, Math.min(maxPanY, drag.originY + dy * scaleY));
-    setPan({ x: nextX, y: nextY });
-  };
-
   const handlePointerEnd = (e) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
@@ -373,6 +361,40 @@ export const MapScene = memo(function MapScene({
       svgRef.current?.releasePointerCapture?.(e.pointerId);
     }
     dragRef.current = null;
+  };
+
+  const handlePointerMove = (e) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (shouldCancelPointerMoveDrag(drag, e)) {
+      handlePointerEnd(e);
+      return;
+    }
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.captured) {
+      if (Math.hypot(dx, dy) < 5) return;
+      drag.captured = true;
+      svgRef.current?.setPointerCapture?.(e.pointerId);
+    }
+    const delta = convertClientDeltaToSvg(
+      svgRef.current,
+      drag.startX,
+      drag.startY,
+      e.clientX,
+      e.clientY,
+      viewBoxRect,
+      aspectMode,
+    );
+    const nextX = Math.max(-maxPanX, Math.min(maxPanX, drag.originX + delta.dx));
+    const nextY = Math.max(-maxPanY, Math.min(maxPanY, drag.originY + delta.dy));
+    setPan({ x: nextX, y: nextY });
+  };
+
+  const handlePointerLeave = (e) => {
+    if (shouldClearDragOnPointerLeave(dragRef.current, e)) {
+      dragRef.current = null;
+    }
   };
 
   const isNight = resolvedTheme === 'dark' || resolvedTheme === 'night';
@@ -421,12 +443,13 @@ export const MapScene = memo(function MapScene({
           ref={svgRef}
           className={`history-map ${playing ? 'is-playing' : 'is-paused'} ${authored && !overview ? 'has-authored-story' : ''} ${(authored?.kind === 'organization' && phase < 3) || diagram ? 'organization-context' : ''} ${isSpatial25d ? 'is-spatial-25d' : ''}`}
           viewBox={`${viewBoxRect.x} ${viewBoxRect.y} ${viewBoxRect.width} ${viewBoxRect.height}`}
-          preserveAspectRatio={`xMidYMid ${compact || (authored && !overview) ? 'meet' : fit}`}
+          preserveAspectRatio={`xMidYMid ${aspectMode}`}
           style={{ touchAction: canPan ? 'none' : 'pan-y', cursor: canPan ? 'grab' : undefined }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
+          onPointerLeave={handlePointerLeave}
           aria-label="中国历史事件地点定位地图"
           role="group"
         >

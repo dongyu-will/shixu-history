@@ -206,6 +206,19 @@ button:active:not(:disabled) {
   }
 }
 
+.prefs-popover.is-open {
+  opacity: 1;
+  transition-duration: 210ms;
+  transition-timing-function: var(--motion-ease-standard);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .prefs-popover.is-open {
+    transform: translateY(0) scale(1);
+    transition-timing-function: var(--motion-ease-tactile);
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /* 3. Floating Surfaces, Toasts & 90s Lesson Cards                            */
 /* -------------------------------------------------------------------------- */
@@ -549,7 +562,8 @@ button:active:not(:disabled) {
   .reading-dialog,
   :is(.reading-dialog[open]):where(:not([data-closing])),
   .prefs-popover,
-  .prefs-popover:is(:popover-open, .\:popover-open) {
+  .prefs-popover:is(:popover-open, .\:popover-open),
+  .prefs-popover.is-open {
     transform: none !important;
     transition-duration: 110ms !important;
   }
@@ -575,6 +589,8 @@ button:active:not(:disabled) {
   .review-return,
   .volume-pill.is-loading,
   .narration-waiting,
+  .mobile-sheet,
+  .collapsible-study-filters.is-open,
   .order-slots button:not(:disabled) {
     animation: none !important;
   }

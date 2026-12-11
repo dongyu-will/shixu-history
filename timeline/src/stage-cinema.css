@@ -2361,6 +2361,7 @@
 
 @media (max-width: 760px) {
   .narrated-experience .map-viewport.has-cinema-stage {
+    flex: 0 0 auto;
     height: auto;
     max-height: none;
     min-height: 260px;
